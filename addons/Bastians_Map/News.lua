@@ -5,6 +5,18 @@ local _, ns = ...
 -- Release-note trailers of the commits (ADR 0020), kept by hand where a sentence needs it.
 ns.NEWS = {
   {
+    id = "2.10.0:1",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "The map draws the other faction's flight masters, innkeepers and boats in red and names their faction when you hover them.",
+  },
+  {
+    id = "2.10.0:2",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "A map pin's card no longer writes a long name over the line beneath it.",
+  },
+  {
     id = "2.8.0:1",
     date = "2026-11-23",
     version = "2.8.0",
@@ -171,17 +183,5 @@ ns.NEWS = {
     date = "2026-10-29",
     version = "1.0.0-beta.13",
     text = "The map no longer causes a blocked-action error when you press keys in combat; Full switches back with Window, and Follow is gone.",
-  },
-  {
-    id = "1.0.0-beta.13:2",
-    date = "2026-10-29",
-    version = "1.0.0-beta.13",
-    text = "The map has a layer bar to switch every layer and keeps bookmarks of places you want to come back to.",
-  },
-  {
-    id = "1.0.0-beta.13:3",
-    date = "2026-10-29",
-    version = "1.0.0-beta.13",
-    text = "The map shows zone names with their levels and can show flight masters, docks, inns, banks, mailboxes, vendors, trainers and resource nodes.",
   },
 }

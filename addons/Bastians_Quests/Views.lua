@@ -674,7 +674,12 @@ end
 
 V.STANDINGS = R.STANDINGS -- the names of the standings live with the progress rows (Rows.lua)
 
--- ctx = { hasItem(itemID) -> bool, rep(factionID) -> { name, standing } or nil }.
+-- the colour of a list's raid chip (data.md "Raid status" RS4): open the good ground, announced
+-- the gold one, a raid only in the game files the quiet pill
+local RAID_TOKEN = { open = "good", announced = "gold" }
+
+-- ctx = { hasItem(itemID) -> bool, rep(factionID) -> { name, standing } or nil,
+-- raid(instanceID) -> the data service's RaidState or nil }.
 -- Returns rows and a summary table { total, complete }.
 function V.attunements(state, faction, ctx)
   ctx = ctx or {}
@@ -685,8 +690,22 @@ function V.attunements(state, faction, ctx)
       complete = 0,
     }
   end
-  local roots, complete = {}, 0
+  -- a list whose raid is only in the game files goes last, folded (RS4): its chain stays as it is
+  local raids, ordered, late = {}, {}, {}
   for _, a in ipairs(list) do
+    local raid = a.instance and ctx.raid and ctx.raid(a.instance) or nil
+    raids[a] = raid
+    if raid and raid.state == "files" then
+      late[#late + 1] = a
+    else
+      ordered[#ordered + 1] = a
+    end
+  end
+  for _, a in ipairs(late) do
+    ordered[#ordered + 1] = a
+  end
+  local roots, complete = {}, 0
+  for _, a in ipairs(ordered) do
     -- the progress chain: an attunement is a chain with reputation
     -- and item steps, drawn by the same renderer as a quest chain
     local list_ = {}
@@ -708,7 +727,14 @@ function V.attunements(state, faction, ctx)
     end
     local section = R.section("att:" .. a.id, a.name, done .. "/" .. n, steps)
     section.text = section.text .. suffix
-    section.collapsed = n > 0 and done == n
+    -- the board's small-capitals heading is built from title, count and suffix (Tree.lua): without
+    -- the suffix it lost "unverified" and the note (found 26.11.2026)
+    section.suffix = suffix
+    local raid = raids[a]
+    if raid and raid.chip then
+      section.chip = { text = raid.chip, token = RAID_TOKEN[raid.state] }
+    end
+    section.collapsed = (n > 0 and done == n) or (raid ~= nil and raid.state == "files")
     roots[#roots + 1] = section
   end
   return roots, { total = #list, complete = complete }

@@ -5,6 +5,24 @@ local _, ns = ...
 -- Release-note trailers of the commits (ADR 0020), kept by hand where a sentence needs it.
 ns.NEWS = {
   {
+    id = "2.10.0:1",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "The Orbiter keeps a quest you pick from an NPC's list open, so handing in and accepting work with one click again.",
+  },
+  {
+    id = "2.10.0:2",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "The Orbiter no longer drops back to its start when you pick a quest from an NPC who also sells or trains.",
+  },
+  {
+    id = "2.10.0:3",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "Talking to quest givers shows the game's own quest windows again; the Orbiter no longer takes them over and shows places, bosses and books only.",
+  },
+  {
     id = "2.9.0:1",
     date = "2026-11-24",
     version = "2.9.0",

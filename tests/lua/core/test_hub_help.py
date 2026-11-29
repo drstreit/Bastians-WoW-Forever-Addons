@@ -49,7 +49,7 @@ def test_the_menu_shows_the_app_icons_and_nests_the_pages(wow: WowRuntime):
     names = [strip(b.label.GetText(b.label)) for b in buttons]
     assert names[:2] == ["Bastian's Suite", "General"]
     # Core's own page sits under General, the Map's under the Map, indented
-    assert names[2] == "Hidden by the key"
+    assert names[2] == "Setups"  # 26.11.2026 (ADR 0093): in place of "Hidden by the key"
     assert names.index("Minimap") == names.index("Map") + 1
     by_name = dict(zip(names, buttons, strict=True))
     assert by_name["Minimap"].entry.indent is True
@@ -62,7 +62,7 @@ def test_the_menu_shows_the_app_icons_and_nests_the_pages(wow: WowRuntime):
     for name, kind in (
         ("Bastian's Suite", "app_suite"),
         ("General", "settings"),
-        ("Hidden by the key", "hide"),
+        ("Setups", "way_wanderer"),
         ("Minimap", "zone"),
         ("Help", "help"),
         ("What's new", "note"),

@@ -174,6 +174,7 @@ function Record.Build(line)
     b = line.b,
     reason = line.reason,
     dim = line.dim,
+    shared = line.shared, -- passed on by a player of the suite: { by, zone } (ADR 0095)
   }
   -- the client sends 0 as the Battle.net id of every line that is not a Battle.net one
   local bn = type(line.bnID) == "number" and line.bnID > 0 and line.bnID or nil

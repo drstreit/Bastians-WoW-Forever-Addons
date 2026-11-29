@@ -25,10 +25,12 @@ local function store()
 end
 
 -- The open requests the bar shows. With the decks a whisper is no chip: its person's chip on
--- Talk's strip carries the count (plan-chat-two-decks.md §11); a Game Master's stays.
+-- Talk's strip carries the count (plan-chat-two-decks.md §11); a Game Master's stays. The board
+-- does the same: the person's tile carries it (ADR 0094).
 local function openAsks(now)
   local all = store():OpenAsks(now)
-  if ns.View.LayoutKind() ~= "decks" then
+  local kind = ns.View.LayoutKind()
+  if kind ~= "decks" and kind ~= "board" then
     return all
   end
   local out = {}

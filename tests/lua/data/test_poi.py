@@ -63,6 +63,39 @@ def test_roles_by_rule_on_plain_records(wow: WowRuntime):
         assert list(got.values()) == want, case
 
 
+def test_a_trainer_names_the_profession_it_teaches(wow: WowRuntime):
+    """ "der trainer 'teaches 66' - sollte das wort sein was er lehrt"."""
+    boot(wow)
+    cases = {
+        "Artisan Tailor": "Tailoring",
+        "Tailoring Trainer": "Tailoring",
+        "Journeyman Leatherworker": "Leatherworking",
+        "Expert Alchemist": "Alchemy",
+        "First Aid Trainer": "First Aid",
+        "Master Blacksmith": "Blacksmithing",
+        "Mage Trainer": None,  # a class trainer: its subname says it
+        "Tailoring Supplies": None,
+        "": None,
+    }
+    for subname, want in cases.items():
+        assert wow.eval(f"Bastians.Data.Poi.TrainerTrade({subname!r})") == want, subname
+    assert wow.eval("Bastians.Data.Poi.TrainerTrade(nil)") is None
+    # the summary: "Artisan Tailor, teaches Tailoring" for one with a trainer list (the fixture's
+    # trainer, its subname changed in the record the cache holds)
+    said = wow.eval(
+        """(function()
+          local r = Bastians:GetService("data"):Get("npc", 198)
+          local was = r.subname
+          r.subname = "Artisan Tailor"
+          local s = Bastians:Entity("npc:198"):Summary()
+          r.subname = was
+          return s
+        end)()"""
+    )
+    assert said == "Level 30, Artisan Tailor, teaches Tailoring, Elwynn Forest"
+    assert wow.errors == []
+
+
 def test_the_facet_follows_the_data_module(wow: WowRuntime):
     boot(wow)
     assert wow.eval("Bastians:HasFacet('poi', 'npc')") is True

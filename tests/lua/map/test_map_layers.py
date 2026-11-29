@@ -207,6 +207,40 @@ def test_a_trainer_pin_says_what_it_trains(wow: WowRuntime):
     assert labels["npc:54"].endswith("(Weaponsmith)")
 
 
+def test_the_other_factions_flight_master_is_red_and_named_on_its_card(wow: WowRuntime):
+    """ "I see horde flightmaster as alliance - ok to see them, but should
+    be red and with a hover mark of their faction"."""
+    boot(wow)
+    layers = f"{MOD}.Layers"
+    # the mock's character is Alliance; the fixture's node 2 turns Horde
+    wow.execute(
+        "local d = Bastians:GetService('data'); local get = d.Get\n"
+        "d.Get = function(self, typ, id, ...)\n"
+        "  local r = get(self, typ, id, ...)\n"
+        "  if typ == 'flightpath' and tostring(id) == '2' and type(r) == 'table' then\n"
+        "    local c = {}; for k, v in pairs(r) do c[k] = v end; c.faction = 'H'; return c\n"
+        "  end\n"
+        "  return r\n"
+        "end"
+    )
+    pins = wow.eval(f"Bastians:QueryLayer('map.travel', {WORLD % 5})")
+    node = [p for p in pins.values() if p.ref == "flightpath:2"]
+    bad = list(wow.eval("Bastians.UI.Style.C.bad").values())
+    assert node and all(list(p.color.values()) == bad for p in node)
+    card = wow.eval(f"{MOD}.Pins.MiniCardData")(node[0])
+    line = card.lines[1]
+    assert (line.text, line.color) == ("Horde", "bad")
+    # the own side, both sides and neutral stay as they are
+    others = [p for p in pins.values() if p.ref != "flightpath:2"]
+    assert others and all(p.color is None and p.lines is None for p in others)
+    assert wow.eval(f"{layers}.OtherSide('A', 'Alliance')") is None
+    assert wow.eval(f"{layers}.OtherSide('both', 'Alliance')") is None
+    assert wow.eval(f"{layers}.OtherSide(nil, 'Horde')") is None
+    assert wow.eval(f"{layers}.OtherSide('A', 'Horde')") == "A"
+    assert wow.eval(f"{layers}.OtherSide('H', nil)") is None  # the own side unknown: no mark
+    assert wow.errors == []
+
+
 def test_a_transport_stop_says_where_it_goes_in_its_kind_glyph(wow: WowRuntime):
     """ "auf den Karten sind die Ankerplaetze der Schiffe mit Zielpunkt
     nicht vermerkt". Each stop is a pin named by the other stops' places."""

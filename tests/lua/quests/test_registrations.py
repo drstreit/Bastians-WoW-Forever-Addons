@@ -97,7 +97,9 @@ def test_layers_show_givers_by_status_hand_ins_and_objectives(wow: WowRuntime):
     turnin = pins(wow, "quests.turnin")
     assert list(turnin) == ["npc:240"]
     assert turnin["npc:240"].complete is True  # 62 is complete: the large "?" (ADR 0053)
-    assert turnin["npc:240"].size == 26 and turnin["npc:240"].color is None
+    assert turnin["npc:240"].size == 30 and turnin["npc:240"].color is None
+    # the game's mark in gold, not the tile
+    assert turnin["npc:240"].icon == wow.eval("Bastians.UI.GLYPH_PATHS.questActive")
     assert turnin["npc:240"].label == "Marshal Dughan"
     spots = list(wow.eval(f"Bastians:QueryLayer('quests.objectives', {ELWYNN_VIEW})").values())
     assert [(p.ref, p.label, p.radius, p.cluster) for p in spots] == [
@@ -655,3 +657,60 @@ def test_a_chain_is_a_subject_with_a_tile_and_a_page(wow: WowRuntime):
     assert wow.eval("Bastians:Entity('chain:424242'):Name()") is None
     assert wow.eval("Bastians:Entity('chain:424242'):Facet('tile')") is None
     assert wow.errors == []
+
+
+QUEST_LINES = """
+QL = { asked = 0, list = {} }
+C_QuestLine = C_QuestLine or {}
+C_QuestLine.GetAvailableQuestLines = function(map)
+  if map == Mock.playerMap then return QL.list end
+  return {}
+end
+C_QuestLine.RequestQuestLinesForMap = function(map) QL.asked = QL.asked + 1 end
+"""
+
+
+def test_the_clients_offers_stand_in_where_our_data_has_no_giver(wow: WowRuntime):
+    """the minimap showed two quests to take the big map lacked.
+    The layer adds what the client offers on the player's map (its world map's "!"), never a log
+    quest, a hidden one or one a giver pin of ours stands for; an empty answer asks the client
+    once a minute, and QUESTLINE_UPDATE draws the layer again."""
+    boot(wow)
+    wow.execute(QUEST_LINES)
+    wow.execute(
+        """
+        layers = {}
+        local w = Bastians:NewModule("LineWatcher", { addon = "Bastians_Quests" })
+        w:On("BASTIANS_LAYER_CHANGED", function(_, _, id) layers[#layers + 1] = id end)
+        local c, wx, wy = Bastians.Coords.ToWorld(Mock.playerMap, 0.42, 0.65)
+        HERE = { continent = c, x1 = wx - 200, y1 = wy - 200, x2 = wx + 200, y2 = wy + 200, level = 3 }
+        """
+    )
+
+    def offered() -> dict:
+        return {
+            p.ref: p
+            for p in wow.eval("Bastians:QueryLayer('quests.available', HERE)").values()
+            if getattr(p, "client", None)
+        }
+
+    assert offered() == {}
+    assert wow.eval("QL.asked") == 1  # nothing known yet: the client is asked
+    offered()
+    assert wow.eval("QL.asked") == 1  # once a minute per map
+    wow.execute(
+        """QL.list = {
+          { questID = 90001, questName = 'Logs for the Camp', x = 0.43, y = 0.64 },
+          { questID = 90002, questName = 'A Secret', x = 0.42, y = 0.65, isHidden = true },
+          { questID = 176, questName = 'Wanted: Gnoll', x = 0.42, y = 0.65 },
+        }"""
+    )
+    pins_now = offered()
+    assert list(pins_now) == ["quest:90001"]  # 176 is in the log, 90002 hidden
+    p = pins_now["quest:90001"]
+    assert p.status == "available" and p.label == "Logs for the Camp" and p.cluster is True
+    assert list(p.quests.values()) == [90001]
+    wow.fire("QUESTLINE_UPDATE")
+    wow.advance(0.6)
+    assert "quests.available" in list(wow.eval("layers").values())
+    assert errors(wow) == []

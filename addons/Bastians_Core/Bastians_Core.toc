@@ -22,7 +22,7 @@
 ## Category-ruRU: Набор Bastian's
 ## Category-ptBR: Suite do Bastian
 ## Author: Bastian
-## Version: 2.9.0
+## Version: 2.10.0
 ## X-License: GPL-3.0
 ## SavedVariables: BastiansCoreDB
 ## SavedVariablesPerCharacter: BastiansCoreCharDB
@@ -52,6 +52,7 @@ Compat\Modern.lua
 Compat\Forever.lua
 Compat\Msp.lua
 Registry.lua
+Follow.lua
 Coords.lua
 Query.lua
 TextKeys.lua
@@ -76,6 +77,7 @@ UI\Menu.lua
 UI\Widgets.lua
 Tooltips.lua
 Settings.lua
+Setups.lua
 Perf.lua
 UI\About.lua
 UI\News.lua
@@ -84,6 +86,7 @@ UI\Welcome.lua
 UI\Omnibox.lua
 UI\Launcher.lua
 UI\Screen.lua
+UI\Setups.lua
 Feeds.lua
 API.lua
 Bags.lua

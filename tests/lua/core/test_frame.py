@@ -142,6 +142,41 @@ def test_a_low_head_in_the_games_frame_has_no_ring(wow: WowRuntime):
     assert wow.errors == []
 
 
+def test_an_aside_stands_left_of_the_head_and_the_content_at_the_full_height(wow: WowRuntime):
+    """win:SetAside(width) (27.11.2026, ADR 0094: Bastian's Chat's board): a column of the app's
+    own left of the head, its band and the content, under the game's title strip."""
+    boot(wow, game=True)
+    win = window(wow, "W")
+    aside = wow.eval(f"{win}:SetAside(200)")
+    assert aside is not None and wow.eval(f"{win}.aside:IsShown()") is True
+    assert tuple(wow.eval(f"select(4, {win}.aside:GetPoint(1))")) == (6, -22)
+    assert wow.eval(f"{win}.aside:GetWidth()") == 200
+    assert tuple(wow.eval(f"select(4, {win}.head:GetPoint(1))")) == (206, -22)
+    assert tuple(wow.eval(f"select(4, {win}.content:GetPoint(1))")) == (206, -52)
+    # the head's band starts at the column's edge
+    assert wow.eval(f"select(2, {win}.ground.band:GetPoint(1)) == {win}.aside") is True
+    assert tuple(wow.eval(f"select(3, {win}.ground.band:GetPoint(1))")) == ("TOPRIGHT", 0, 1)
+    # the same width again changes nothing; 0 gives the room back
+    assert wow.eval(f"{win}:SetAside(200) == {win}.aside") is True
+    assert wow.eval(f"{win}:SetAside(0)") is None
+    assert wow.eval(f"{win}.aside:IsShown()") is False
+    assert tuple(wow.eval(f"select(4, {win}.head:GetPoint(1))")) == (6, -22)
+    assert tuple(wow.eval(f"select(4, {win}.content:GetPoint(1))")) == (6, -52)
+    assert wow.errors == []
+
+
+def test_an_aside_off_the_games_frame_starts_under_the_top_edge(wow: WowRuntime):
+    boot(wow)
+    win = window(wow, "W")
+    wow.execute(f"{win}:SetAside(120)")
+    assert tuple(wow.eval(f"select(4, {win}.aside:GetPoint(1))")) == (1, -1)
+    assert tuple(wow.eval(f"select(4, {win}.head:GetPoint(1))")) == (121, -1)
+    assert wow.eval(f"select(2, {win}.content:GetPoint(1)) == {win}.head") is True
+    wow.execute(f"{win}:SetAside(0)")
+    assert tuple(wow.eval(f"select(4, {win}.head:GetPoint(1))")) == (1, -1)
+    assert wow.errors == []
+
+
 def test_a_bare_low_head_has_no_band_in_the_games_frame(wow: WowRuntime):
     boot(wow, game=True)
     win = window(wow, "W", "bareHead = true")

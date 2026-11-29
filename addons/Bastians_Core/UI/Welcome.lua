@@ -39,13 +39,12 @@ Welcome.WAYS = {
     sentence = L["Explore Azeroth on your own, guided by its voices."],
     gets = {
       L["The land tells its stories as you walk (the Orbiter with Spoken)"],
-      L["Talk to people without quest windows"],
       L["Your gestures on a ring, thanks in your own words"],
       L["One key clears the screen for the view"],
+      L["A campfire's warmth, and your friends' fires on the map"],
     },
     settings = {
       { module = "Core", key = "wordsReminder", label = L["The suite's words"], values = "words" },
-      { module = "Voice.Talk", key = "enabled", label = L["Conversations without windows"] },
       { module = "Map", key = "minimapPins", label = L["Pins on the minimap"] },
       { module = "Courtesy", key = "courtesy", label = L["Courtesy"], values = "courtesy" },
     },
@@ -58,7 +57,8 @@ Welcome.WAYS = {
         tip = L["One key hides the interface but the action bars."],
       },
     },
-    bonus = { id = "talk", label = L["Talk to a quest giver with the conversation on"] },
+    -- the quiet talk (ADR 0092): a nod that took or handed in a quest
+    bonus = { id = "nod", label = L["Nod to a quest giver"] },
   },
   scholar = {
     id = "scholar",
@@ -291,6 +291,9 @@ function Welcome.Try(id)
   elseif id == "clear" then
     B.UI.Screen.Toggle()
     return true
+  elseif id == "nod" then
+    B:Say(L["Talk to a quest giver and nod: /nod, or your Yes key."])
+    return true
   elseif id == "lookup" then
     B.UI.Omnibox.Open()
     return true
@@ -308,6 +311,7 @@ local STEP_EVENTS = {
   BASTIANS_VOICE_CHANGED = "hear",
   BASTIANS_GESTURE_FIRED = "greet",
   BASTIANS_PAGE_SHOWN = "lookup",
+  BASTIANS_VOICE_NOD = "nod", -- the quiet talk took or handed in a quest
 }
 for msg, id in pairs(STEP_EVENTS) do
   ns.on(msg, function()
@@ -322,11 +326,6 @@ end)
 ns.on("BASTIANS_ROUTE_CHANGED", function(_, _, route)
   if route then
     Welcome.Mark("route")
-  end
-end)
-ns.on("BASTIANS_VOICE_TALK", function(_, _, step)
-  if step then
-    Welcome.Mark("talk")
   end
 end)
 
@@ -347,12 +346,6 @@ function Welcome.Roleplay()
       id = "voice",
       title = L["The land speaks"],
       text = L["The Orbiter plays Spoken's voices for quests, places, books and bosses, and the game's voice where Spoken has none."], -- luacheck: ignore 631 (a locale key stays one literal)
-      app = "Voice",
-    },
-    {
-      id = "talk",
-      title = L["Conversations without windows"],
-      text = L["Quest givers' words around the Orbiter, your answers as symbols."],
       app = "Voice",
     },
     {
@@ -454,7 +447,10 @@ end
 -- Drawing
 -- ---------------------------------------------------------------------------------------------
 
-local CARD_H, PIC_H, SWATCH_W, SWATCH_H, GAP = 350, 172, 96, 74, 10
+local SWATCH_W, SWATCH_H, GAP = 96, 74, 10
+-- a way's card on paper (core.md "Paper", the suite's board): the picture, then its words 10 under
+-- it and 12 from the sides, 6 apart; the choice 22 high at the foot
+Welcome.CARD = { pic = 150, top = 10, side = 12, gap = 6, act = 22, name = 18, text = 13, least = 330 }
 local TILE, RING, LABEL = 11, 8, 9 -- the information layer's sizes: small
 local HEADER_H = 112
 
@@ -583,56 +579,69 @@ local function header(y, width)
   return y - HEADER_H - 10
 end
 
--- A card: the picture, the way's name, its sentence, what you get, Choose.
+-- A text of a card in the paper's ink, `top` under the card's top, across it inside its sides.
+local function cardText(f, size, role, ink, top)
+  local fs = S.text(f, size, ink)
+  if role then
+    S.SetRole(fs, role)
+  end
+  fs:SetPoint("TOPLEFT", f, "TOPLEFT", Welcome.CARD.side, -top)
+  fs:SetPoint("TOPRIGHT", f, "TOPRIGHT", -Welcome.CARD.side, -top)
+  fs:SetJustifyH("LEFT")
+  fs:SetJustifyV("TOP")
+  fs:SetWordWrap(true)
+  return fs
+end
+
+-- A card on paper (core.md "Paper", the suite's board): a tile of paper, the way's picture at its
+-- top, under it the way's name in the heading face, its sentence in the book's italic, what you
+-- get as lines, and the choice at its foot ("Chosen" the filled plate, "Choose" a tool). A click
+-- on the card chooses; it rises under the mouse. -> the card and the height its words need.
 local function card(spec, x, y, width)
+  local C = Welcome.CARD
   local f = add(CreateFrame("Button", nil, canvas))
-  f:SetPoint("TOPLEFT", canvas, "TOPLEFT", x, y)
-  f:SetSize(width, CARD_H)
-  S.panel(f, S.C.card)
-  S.setEdges(f.edges, spec.chosen and S.C.accent or S.C[spec.tone], spec.chosen and 2 or 1)
+  f:SetSize(width, C.least)
+  S.paper(f)
+  local ink = S.Tok(f, "text")
   f.picture = f:CreateTexture(nil, "ARTWORK")
-  f.picture:SetPoint("TOPLEFT", 1, -1)
-  f.picture:SetPoint("TOPRIGHT", -1, -1)
-  f.picture:SetHeight(PIC_H)
+  f.picture:SetPoint("TOPLEFT", 0, 0)
+  f.picture:SetPoint("TOPRIGHT", 0, 0)
+  f.picture:SetHeight(C.pic)
   f.picture:SetTexture(spec.picture)
+  S.roundTexture(S.roundCorners(f, { corners = "top" }), f.picture) -- the paper's top corners
   if spec.id == "scholar" then
     -- the whole scene: the Scholar sees what the Wanderer does not
     f.layer = CreateFrame("Frame", nil, f)
     f.layer:SetPoint("TOPLEFT", f.picture, "TOPLEFT")
-    f.layer:SetSize(width - 2, PIC_H)
+    f.layer:SetSize(width, C.pic)
     info(f.layer, { x0 = 0, x1 = 1, y0 = Welcome.SCENE.y0, y1 = Welcome.SCENE.y1 }, true)
   end
-  f.title = S.heading(f, 16, nil, spec.chosen and S.C.accent or nil)
-  f.title:SetPoint("TOPLEFT", f.picture, "BOTTOMLEFT", 10, -8)
-  f.title:SetPoint("RIGHT", -10, 0)
+  local top = C.pic + C.top
+  f.title = S.heading(f, C.name, nil, ink)
+  f.title:SetPoint("TOPLEFT", f, "TOPLEFT", C.side, -top)
+  f.title:SetPoint("RIGHT", -C.side, 0)
   f.title:SetJustifyH("LEFT")
   f.title:SetText(spec.name)
-  f.sentence = S.text(f, 12, S.C.text)
-  f.sentence:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -6)
-  f.sentence:SetPoint("RIGHT", -10, 0)
-  f.sentence:SetJustifyH("LEFT")
-  f.sentence:SetWordWrap(true)
+  top = top + C.name + 4 + C.gap
+  f.sentence = cardText(f, C.text, "bookItalic", ink, top)
   f.sentence:SetText(spec.sentence)
-  f.getsTitle = S.text(f, 11, S.C.dim)
-  f.getsTitle:SetPoint("TOPLEFT", f.sentence, "BOTTOMLEFT", 0, -8)
-  f.getsTitle:SetText(L["What you get"])
-  local lines = {}
-  for _, line in ipairs(spec.gets) do
-    lines[#lines + 1] = "- " .. line
-  end
-  f.gets = S.text(f, 11, S.C.text)
-  f.gets:SetPoint("TOPLEFT", f.getsTitle, "BOTTOMLEFT", 0, -4)
-  f.gets:SetPoint("RIGHT", -10, 0)
-  f.gets:SetJustifyH("LEFT")
-  f.gets:SetWordWrap(true)
-  f.gets:SetText(table.concat(lines, "\n"))
+  top = top + math.max(C.text + 4, f.sentence:GetStringHeight() or 0) + C.gap
+  f.gets = cardText(f, C.text, nil, ink, top)
+  f.gets:SetText(table.concat(spec.gets, "\n"))
+  top = top + math.max(#spec.gets * (C.text + 4), f.gets:GetStringHeight() or 0) + C.gap
+  -- the board's choice on paper: words alone, 22 high, 9 beside them; the filled plate's in the
+  -- small capitals
   f.choose = S.action(f, {
-    icon = spec.chosen and "done" or "arrow",
     label = spec.chosen and L["Chosen"] or L["Choose"],
-    primary = not spec.chosen,
-    boxed = spec.chosen,
+    primary = spec.chosen,
+    boxed = not spec.chosen,
+    height = C.act,
+    size = 11,
+    pad = 9,
+    role = spec.chosen and "bookCaps" or "bookSans",
+    caps = spec.chosen,
   })
-  f.choose:SetPoint("BOTTOMRIGHT", -10, 10)
+  f.choose:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", C.side, C.top)
   f.choose:SetScript("OnClick", function()
     Welcome.Choose(spec.id)
   end)
@@ -640,17 +649,9 @@ local function card(spec, x, y, width)
   f:SetScript("OnClick", function()
     Welcome.Choose(spec.id)
   end)
-  f:SetScript("OnEnter", function(self)
-    S.setEdges(self.edges, S.C.accent, 2)
-  end)
-  f:SetScript("OnLeave", function(self)
-    S.setEdges(
-      self.edges,
-      self.spec.chosen and S.C.accent or S.C[self.spec.tone],
-      self.spec.chosen and 2 or 1
-    )
-  end)
-  return f
+  S.object(f, { radius = S.PAPER.radius })
+  f:Rest("TOPLEFT", canvas, "TOPLEFT", x, y)
+  return f, top + C.act + C.top
 end
 
 -- A swatch: a small window of the preset's colours (ground, header, two text bars, the accent).
@@ -738,10 +739,15 @@ local function pane1(width)
   y = y - (story:GetHeight() or 30) - 10
   local cards = Welcome.Cards()
   local cardW = math.floor((width - 24 - GAP) / 2)
+  local drawn, cardH = {}, Welcome.CARD.least
   for i, spec in ipairs(cards) do
-    card(spec, 12 + (i - 1) * (cardW + GAP), y, cardW)
+    local f, need = card(spec, 12 + (i - 1) * (cardW + GAP), y, cardW)
+    drawn[i], cardH = f, math.max(cardH, need)
   end
-  y = y - CARD_H - 10
+  for _, f in ipairs(drawn) do
+    f:SetHeight(cardH) -- the two ways equal (owner, decision C): one height, the taller one's
+  end
+  y = y - cardH - 10
   local all = add(S.action(canvas, { icon = "plus", label = L["Or switch everything on"] }))
   all:SetPoint("TOPLEFT", canvas, "TOPLEFT", 12, y)
   all.tip = L["Every app on, the Orbiter too; decide later on the Suite page."]

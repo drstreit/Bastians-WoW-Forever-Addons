@@ -103,9 +103,9 @@ def test_blizzard_panel_categories(app: WowRuntime):
     children = sorted(c.name for c in cats[1].children.values())
     # the root panel is the Suite page (30.10.2026); Core's own page "Hidden by the key" (F1,
     # 01.11.2026) is a child like an app
-    assert children == ["General", "Hidden by the key", "Test App"]
+    assert children == ["General", "Setups", "Test App"]  # Setups since 26.11.2026 (ADR 0093)
     panels = app.eval("Bastians.UI.Settings.Panels()")
-    assert set(panels.keys()) == {"Suite", "Core", "Core:screen", "TestApp"}
+    assert set(panels.keys()) == {"Suite", "Core", "Core:setups", "TestApp"}
     app.execute("Bastians.UI.Settings.Open(Bastians:GetModule('TestApp'))")
     assert app.eval("Mock.settingsOpened") == app.eval(
         "Bastians.UI.Settings.Panels().TestApp.category:GetID()"

@@ -747,6 +747,11 @@ function Region:SetSnapToPixelGrid() end
 function Region:SetTexelSnappingBias() end
 function Region:AddMaskTexture(mask)
   self.masks = self.masks or {}
+  -- the game draws three masks on a texture at most and refuses a fourth (Forever 25.11.2026,
+  -- build 71091: the book's front stayed empty); the mock refuses it the same way
+  if #self.masks >= 3 then
+    error("Texture:AddMaskTexture(): Texture already has the maximum number of mask textures (3)", 2)
+  end
   self.masks[#self.masks + 1] = mask
 end
 function Region:RemoveMaskTexture(mask)
@@ -1357,10 +1362,14 @@ end
 function IsModifierKeyDown()
   return IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown()
 end
--- the client's sound kits: what was played is kept (the skin's page sounds, ADR 0034)
+-- the client's sound kits: what was played is kept (the skin's page sounds, ADR 0034), with its
+-- channel (false when none was named); like the client, willPlay
 Mock.kits = {}
-function PlaySound(id)
+Mock.kitChannels = {}
+function PlaySound(id, channel)
   Mock.kits[#Mock.kits + 1] = id
+  Mock.kitChannels[#Mock.kitChannels + 1] = channel or false
+  return true
 end
 SOUNDKIT = { IG_ABILITY_PAGE_TURN = 836, IG_QUEST_LOG_OPEN = 844 }
 -- sounds: what was played is kept; like the client, willPlay and a handle for StopSound
@@ -1375,6 +1384,11 @@ function PlaySoundFile(file, channel)
 end
 function StopSound(handle)
   Mock.stopped[#Mock.stopped + 1] = handle
+end
+-- the taskbar's flash (in Forever's API dump; that it flashes is assumed, forever-api.md X23): each
+-- call is counted
+function FlashClientIcon()
+  Mock.flashes = (Mock.flashes or 0) + 1
 end
 function CreateColor(r, g, b, a)
   return {
@@ -2195,12 +2209,14 @@ function canaccesstable()
   return true
 end
 
+-- a player's race, raceFile and sex (the third to fifth values) as Mock.players gives them; a human
+-- man unless it does
 function GetPlayerInfoByGUID(guid)
   local g = Mock.players and Mock.players[guid]
   if not g then
     return nil
   end
-  return g.class, g.file, "Human", "Human", 2, g.name, g.realm
+  return g.class, g.file, g.race or "Human", g.raceFile or "Human", g.sex or 2, g.name, g.realm
 end
 -- Mock.guildRoster = { { name, level, className, zone, online, class }, ... }; Mock.guildName
 function GetNumGuildMembers()
@@ -2296,8 +2312,13 @@ function ChatFrame_OpenChat(text)
   Mock.chatInput = text
 end
 -- The client's defaults the suite reads: the minimap's two zoom cvars (outdoors 0, indoors 1)
--- and no rotation.
-Mock.cvars = { minimapZoom = "0", minimapInsideZoom = "1", rotateMinimap = "0" }
+-- and no rotation; no sound while the game is in the background (assumed, forever-api.md X24).
+Mock.cvars = {
+  minimapZoom = "0",
+  minimapInsideZoom = "1",
+  rotateMinimap = "0",
+  Sound_EnableSoundWhenGameIsInBG = "0",
+}
 function GetCVar(name)
   return Mock.cvars and Mock.cvars[name]
 end
@@ -3224,7 +3245,10 @@ function GetNumQuestChoices()
   return #Mock.questFrame.choices
 end
 local function frameItem(kind, i)
-  local list = kind == "choice" and Mock.questFrame.choices or Mock.questFrame.rewards or {}
+  local list = kind == "choice" and Mock.questFrame.choices
+    or kind == "required" and (Mock.questFrame.required or {})
+    or Mock.questFrame.rewards
+    or {}
   return list[i]
 end
 function GetQuestItemLink(kind, i)
@@ -3236,8 +3260,14 @@ function GetQuestItemInfo(kind, i)
   if not c then
     return nil
   end
-  return "Item " .. c[1], 134400, c[2] or 1, 1, true, c[1]
+  return "Item " .. c[1], 134400, c[2] or 1, 1, c[3] ~= false, c[1] -- c[3] false: the game's red
 end
+-- The log's most (GetMaxNumQuestsCanAccept): Mock.questLogMax, nil while a test does not set it.
+function GetMaxNumQuestsCanAccept()
+  return Mock.questLogMax
+end
+C_QuestLog = C_QuestLog or {}
+C_QuestLog.GetMaxNumQuestsCanAccept = GetMaxNumQuestsCanAccept
 -- What the open quest frame pays (ADR 0053): Mock.questFrame.rewardMoney, .rewardXP, .rewards.
 function GetRewardMoney()
   return Mock.questFrame.rewardMoney or 0
@@ -3312,6 +3342,13 @@ end
 C_GossipInfo = C_GossipInfo or {}
 C_GossipInfo.CloseGossip = function()
   npcCall("close gossip")
+end
+-- What the NPC says on a list: Mock.gossip.text (the gossip window), Mock.greeting.text.
+C_GossipInfo.GetText = function()
+  return Mock.gossip.text or ""
+end
+function GetGreetingText()
+  return Mock.greeting.text or ""
 end
 function GetNumActiveQuests()
   return #Mock.greeting.active
@@ -3570,6 +3607,50 @@ GossipFrame:Hide()
 QuestFrame = newRegion("Frame", "QuestFrame", UIParent)
 QuestFrame:SetSize(384, 512)
 QuestFrame:Hide()
+-- The quest window's panels and named buttons (ADR 0091; the mainline family's QuestFrame.xml,
+-- which Forever loads): a press does what the game's handler does. Mock.questFrame.required =
+-- { { itemID, count } } is what a progress page asks for; QuestInfoFrame.itemChoice the reward.
+QuestInfoFrame = { itemChoice = 0 }
+for _, name in ipairs({
+  "QuestFrameGreetingPanel",
+  "QuestFrameDetailPanel",
+  "QuestFrameProgressPanel",
+  "QuestFrameRewardPanel",
+}) do
+  CreateFrame("Frame", name, QuestFrame):Hide()
+end
+local function questButton(name, panel, run)
+  CreateFrame("Button", name, panel):SetScript("OnClick", run)
+end
+questButton("QuestFrameAcceptButton", QuestFrameDetailPanel, function()
+  if QuestGetAutoAccept() then
+    AcknowledgeAutoAcceptQuest()
+  else
+    AcceptQuest()
+  end
+end)
+questButton("QuestFrameDeclineButton", QuestFrameDetailPanel, function()
+  QuestFrame:Hide()
+end)
+questButton("QuestFrameCompleteButton", QuestFrameProgressPanel, function()
+  CompleteQuest()
+end)
+questButton("QuestFrameGoodbyeButton", QuestFrameProgressPanel, function()
+  QuestFrame:Hide()
+end)
+questButton("QuestFrameCompleteQuestButton", QuestFrameRewardPanel, function()
+  if QuestInfoFrame.itemChoice == 0 and GetNumQuestChoices() > 0 then
+    Mock.npcCalls[#Mock.npcCalls + 1] = "choose first"
+  else
+    GetQuestReward(QuestInfoFrame.itemChoice)
+  end
+end)
+questButton("QuestFrameGreetingGoodbyeButton", QuestFrameGreetingPanel, function()
+  QuestFrame:Hide()
+end)
+function GetNumQuestItems()
+  return #(Mock.questFrame.required or {})
+end
 MerchantFrame = newRegion("Frame", "MerchantFrame", UIParent)
 MerchantFrame:SetSize(336, 444)
 MerchantFrame:Hide()

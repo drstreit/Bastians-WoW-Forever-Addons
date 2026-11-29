@@ -164,6 +164,10 @@ local function group(w, plain)
     kind = "lfm"
   elseif Words.Has(plain, w.lf, w.loose) and (#roles > 0 or dungeon) then
     kind = "lfm"
+  else
+    -- looser words of every language ("suche ne grp", "need a group"; Words.Fuzzy)
+    local rule = Words.Fuzzy(plain, w.groups, dungeon ~= nil or #roles > 0)
+    kind = rule and (rule.kind or "lfg") or nil
   end
   if not kind then
     return nil

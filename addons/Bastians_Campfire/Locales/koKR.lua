@@ -201,7 +201,7 @@ ns.L:Register("koKR", {
   ["Right click: share the fire"] = "오른쪽 클릭: 모닥불 공유",
   ["Shift-click: hide until something changes"] = "Shift-클릭: 변화가 있을 때까지 숨기기",
   ["Drag: move"] = "드래그: 이동",
-  ["Click: use it. Right click: the next one."] = "클릭: 사용. 오른쪽 클릭: 다음 항목.",
+  ["Click: use it."] = "클릭: 사용.",
   ["Click: light a fire. Right click: the next kit. Drag: move."] = "클릭: 불 피우기. 오른쪽 클릭: 다음 키트. 드래그: 이동.",
   ["Does not stack with your %s."] = "현재 적용 중인 %s 효과와 중첩되지 않습니다.",
   ["Sit again for a minute afterwards to get its buff."] = "효과를 받으려면 설치 후 다시 1분 동안 앉으세요.",

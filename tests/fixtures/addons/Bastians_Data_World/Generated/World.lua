@@ -14,6 +14,8 @@ B.deferred[#B.deferred + 1] = {
     client = "forever",
     dungeon = {
       [36] = [=[{ "The Deadmines", "dungeon", 5, 15, 25, 10, 1436, { { 1, 644, "Rhahk'Zor" }, { 2, 639, "Edwin VanCleef" } }, { { 1185, 1, "s" }, { 2589, 0, "c" } }, { 62 }, "forever", { { a = "interface/worldmap/thedeadmines/thedeadmines1_", g = { 4, 3 }, h = 668, m = 291, n = "The Deadmines 1", w = 1002 }, { h = 668, m = 292, n = "The Deadmines 2", w = 1002 } }, { { 1, 1, 38.59, 60.88 }, { 2, 2, 50, 50 } }, { 2, 60.22, 84.32 } }]=],
+      [249] = [=[{ "Onyxia's Lair", "raid", 40, 60, 60, 50, nil, nil, nil, nil, "forever", nil, nil, nil, { opens = "2026-12-09", state = "announced" } }]=],
+      [409] = [=[{ "Molten Core", "raid", 40, 60, 60, nil, nil, nil, nil, nil, "forever", nil, nil, nil, { state = "files" } }]=],
     },
     edges = {
       drops = {
@@ -106,6 +108,7 @@ B.deferred[#B.deferred + 1] = {
         [87] = 1429,
         [1519] = 1453,
       },
+      ["dungeon.announced"] = {},
       ["edge.teaches"] = [=[{ ["spell:116"] = { 198 }, ["spell:133"] = { 198 } }]=],
       ["entrance.byInstance"] = {
         [36] = { "36-1" },
@@ -133,6 +136,8 @@ B.deferred[#B.deferred + 1] = {
       },
       dungeon = {
         [36] = "The Deadmines",
+        [249] = "Onyxia's Lair",
+        [409] = "Molten Core",
       },
       entrance = {
         ["36-1"] = "Deadmines",
@@ -198,7 +203,7 @@ B.deferred[#B.deferred + 1] = {
       area = { "name", "zone", "continent", "wx", "wy", "r", "chunks", "spawns", "src" },
       dungeon = {
         "name", "kind", "size", "levelLo", "levelHi", "levelReq", "zone", "bosses", "loot", "quests", "src",
-        "floors", "bossSpots", "door",
+        "floors", "bossSpots", "door", "status",
       },
       entrance = {
         "name", "label", "instance", "level", "zone", "continent", "wx", "wy", "wz", "spawns", "verified",

@@ -433,6 +433,38 @@ function SD.QuestSound(questID, title, event)
   return sound
 end
 
+-- The part of a quest's line a Spoken Quests sound event is: "accept", "progress", "complete" or
+-- nil (a gossip line, an unknown event).
+function SD.QuestPart(eventID)
+  local VO = eventID ~= nil and SD.VoiceOver() or nil
+  local events = VO and VO.Enums.SoundEvent or {}
+  if eventID == events.QuestAccept then
+    return "accept"
+  elseif eventID == events.QuestProgress then
+    return "progress"
+  elseif eventID == events.QuestComplete then
+    return "complete"
+  end
+  return nil
+end
+
+-- Where Spoken's subtitles stand (its frame `SpokenSubtitleFrame`, read in Spoken's UI/Subtitle.lua
+-- 26.11.2026; assumed on Forever): its centre in UIParent's units, or nil when it is not there or
+-- has no place.
+function SD.SubtitleSpot()
+  local f = rawget(_G, "SpokenSubtitleFrame")
+  if type(f) ~= "table" or type(f.GetCenter) ~= "function" then
+    return nil
+  end
+  local x, y = f:GetCenter()
+  local own = f.GetEffectiveScale and f:GetEffectiveScale() or 1
+  local base = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale() or 1
+  if type(x) ~= "number" or type(y) ~= "number" or not base or base == 0 then
+    return nil
+  end
+  return x * own / base, y * own / base
+end
+
 -- Plays a prepared quest sound now in Spoken's quests source.
 function SD.PlayQuestSound(sound)
   local VO = SD.VoiceOver()

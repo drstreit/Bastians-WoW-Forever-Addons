@@ -3,6 +3,27 @@ local _, ns = ...
 local B = Bastians
 ns.L = ns.L or B.NewLocale()
 ns.L:Register("zhTW", {
+  -- Data.lua: the attunement chip of an open raid (RS4, 26.11.2026)
+  ["open"] = "已開放",
+  -- Data.lua: the dungeon's Attunement tab without a section (26.11.2026)
+  ["Attunement"] = "進入條件",
+  -- Data.lua: the raid status tile in parts (RS3, 26.11.2026)
+  ["Opens"] = "開放",
+  ["Announced"] = "已公布",
+  ["No##announced"] = "否",
+  -- Data.lua: the raid status (data.md "Raid status" RS3, 26.11.2026)
+  ["Status"] = "狀態",
+  ["Open"] = "已開放",
+  ["Open in WoW Forever."] = "已在 WoW Forever 開放。",
+  ["Opens %s"] = "%s開放",
+  ["opens %s"] = "%s開放",
+  ["Announced for %s"] = "已公布：%s",
+  ["announced for %s"] = "已公布：%s",
+  ["Blizzard announced it for WoW Forever, opening on %s."] = "暴雪已為 WoW Forever 公布，將於%s開放。",
+  ["Not announced"] = "未公布",
+  ["not announced"] = "未公布",
+  ["In the game files, but Blizzard has not announced it for WoW Forever."] = "在遊戲檔案中，但暴雪尚未為 WoW Forever 公布。",
+  ["Data from ForeverDB.net (https://foreverdb.net)"] = "資料來自 ForeverDB.net (https://foreverdb.net)",
   -- Data.lua: pack state
   ["Packs built for another client"] = "為其他用戶端建置的資料包",
   ["Their ids and places belong to that client; install the packs for this one."] = "它們的編號與地點屬於該用戶端；請安裝適用於此用戶端的資料包。",
@@ -60,7 +81,7 @@ ns.L:Register("zhTW", {
   ["Locations"] = "位置",
   ["Sells"] = "販售",
   ["Teaches"] = "教導",
-  ["teaches %d"] = "傳授 %d 項",
+  ["teaches %s"] = "傳授%s",
   ["Known by: %s"] = "已學會：%s",
   ["you"] = "你",
   ["Not known by any of your characters"] = "你的角色都未學會",

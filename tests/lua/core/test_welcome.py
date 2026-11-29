@@ -94,7 +94,6 @@ def test_the_cards_are_two_equal_ways_and_choosing_applies_the_preset(wow: WowRu
     drawn[0].Click(drawn[0])
     assert wow.eval(f"{SETTINGS}.PlayId()") == "wanderer"
     assert wow.eval("Bastians:GetModule('Quests'):IsEnabled()") is False
-    assert wow.eval("Bastians:GetModule('Voice.Talk'):IsEnabled()") is True
     assert next(iter(wow.eval(f"{WELCOME}.Cards()").values())).chosen
     assert wow.eval(f"{WELCOME}.footer.back:IsShown()") is False
     assert wow.eval(f"{WELCOME}.footer.next:IsShown()") is True
@@ -118,7 +117,7 @@ def test_a_returning_player_with_a_way_opens_on_the_first_five_minutes(wow: WowR
 def test_the_steps_tick_from_the_suites_events_and_stay_per_character(wow: WowRuntime):
     wow.start(CORE, DATA, QUESTS, MAP, VOICE, GESTURES)
     wow.run_frames(5)
-    assert steps(wow, "wanderer") == {"hear": False, "greet": False, "clear": False, "talk": False}
+    assert steps(wow, "wanderer") == {"hear": False, "greet": False, "clear": False, "nod": False}
     wow.execute("Bastians:Fire('BASTIANS_VOICE_CHANGED')")
     wow.execute("Bastians:Fire('BASTIANS_SUITE_HIDDEN', false)")  # shown again: no tick
     assert steps(wow, "wanderer")["hear"] and not steps(wow, "wanderer")["clear"]

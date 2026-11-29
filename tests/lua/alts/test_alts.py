@@ -93,6 +93,72 @@ def test_the_model_counts_places_and_whom_a_character_can_ask(core: WowRuntime):
     assert core.errors == []
 
 
+def test_the_owned_service_says_which_other_characters_hold_an_item(wow: WowRuntime):
+    """quests.md "Not ready": where the rest of a donation can come from. A place never read
+    counts nil, never 0; worn items are not to be had; this character is not listed."""
+    boot(wow)
+    with_alts(wow)
+    wow.execute(
+        f"""{G}.characters['Bankalt-Mock Realm'].mailAt = 7
+        {G}.characters['Old-Mock Realm'] = {{ name = "Old", realm = "Mock Realm", faction = "Alliance",
+          bags = {{ {{ 2589, 4 }} }} }}"""
+    )
+    owned = wow.eval("Bastians:GetService('owned'):Of(2589)")
+    got = [(o.name, o.bags, o.bank, o.mail, o.read, o.canMail) for o in owned.values()]
+    assert got == [
+        ("Orcalt", 99, None, None, None, False),  # the other side: no mail
+        ("Bankalt", 40, 15, 0, 7, True),  # the mail read and empty: 0, not unknown
+        ("Old", 4, None, None, None, True),  # bags only ever read
+    ]
+    # Bankalt wears one Blood Saber (not to be had) and carries one soulbound (theirs, said so)
+    saber = wow.eval("Bastians:GetService('owned'):Of(1185)")
+    assert [(o.name, o.bags, o.bound) for o in saber.values()] == [("Bankalt", 1, 1)]
+    assert len(wow.eval("Bastians:GetService('owned'):Of(999999)")) == 0
+    assert wow.errors == []
+
+
+def test_the_model_names_the_accounts_characters_once_and_never_a_realm(core: WowRuntime):
+    """chat.md "The Inbox": "your name" is every character of the account (plan-chat-reboot.md
+    CR1). A name on two realms is there once, the realm and the surname never; none is {}."""
+    core.start(ALTS)
+    core.execute(
+        f"""M = {A}.Model
+        GL = M.Ensure({{}})
+        GL.characters['Tamsin-R'] = {{ name = "Tamsin", realm = "R" }}
+        GL.characters['Brindle-R'] = {{ name = "Brindle", realm = "R", full = "Brindle Hollowell" }}
+        GL.characters['Tamsin-Other'] = {{ name = "Tamsin", realm = "Other" }}
+        GL.characters['Fernlow-Other'] = {{ name = "Fernlow-Other", realm = "Other" }}
+        GL.characters['Unread-Other'] = {{ realm = "Other" }}
+        GL.characters.Junk = 7"""
+    )
+    assert list(core.eval("M.Names(GL)").values()) == ["Brindle", "Fernlow", "Tamsin"]
+    for empty in ("M.Ensure({})", "{}", "nil", "{ characters = 'broken' }"):
+        assert len(core.eval(f"M.Names({empty})")) == 0, empty
+    assert core.errors == []
+
+
+def test_the_account_service_names_the_characters_for_chat(wow: WowRuntime):
+    """plan-chat-reboot.md CR1: Chat asks Core's account service for "your name": every recorded
+    character, this one too, without the Browser and Data; a forgotten one leaves; no service while
+    Alts is off (Chat then has the character's name alone)."""
+    wow.start(CORE, ALTS)
+    wow.run_frames(5)
+    names = "Bastians:GetService('account'):Names()"
+    assert list(wow.eval(names).values()) == ["Mockchar"]  # recorded at login
+    with_alts(wow)
+    wow.execute(
+        f"{G}.characters['Bankalt-Far Realm'] = {{ name = 'Bankalt', realm = 'Far Realm' }}"
+    )
+    assert list(wow.eval(names).values()) == ["Bankalt", "Mockchar", "Orcalt"]
+    wow.execute(f"{A}.Forget('Orcalt-Mock Realm'); {A}.Forget('Orcalt-Mock Realm')")
+    assert list(wow.eval(names).values()) == ["Bankalt", "Mockchar"]
+    wow.execute("Bastians:GetModule('Alts'):Disable()")
+    assert wow.eval("Bastians:GetService('account')") is None
+    wow.execute("Bastians:GetModule('Alts'):Enable()")
+    assert list(wow.eval(names).values()) == ["Bankalt", "Mockchar"]
+    assert wow.errors == []
+
+
 def test_this_character_is_recorded_with_bags_equipment_bank_and_mail(wow: WowRuntime):
     boot(wow)
     me = f"{G}.characters['{ME}']"
@@ -269,10 +335,10 @@ def test_what_each_character_knows_and_who_knows_a_trainers_spell(wow: WowRuntim
     )
     tip = list(wow.eval("TIP").values())
     assert tip[-1] == "Not known by any of your characters"
-    # the summary of a trainer says what it trains and how many it teaches
+    # the summary of a trainer says what it trains; a class trainer no count (owner, Forever
+    # 24.11.2026: "teaches 66" should be the word for what it teaches)
     assert (
-        wow.eval("Bastians:Entity('npc:198'):Summary()")
-        == "Level 30, Mage Trainer, teaches 2, Elwynn Forest"
+        wow.eval("Bastians:Entity('npc:198'):Summary()") == "Level 30, Mage Trainer, Elwynn Forest"
     )
     assert wow.errors == []
 
@@ -383,6 +449,56 @@ def test_a_mail_to_a_whole_name_finds_the_character(wow: WowRuntime):
     assert wow.eval(key % "'Bankalt Farmadr'") == "Bankalt-Mock Realm"
     assert wow.eval(key % "'Bankalt'") == "Bankalt-Mock Realm"
     assert wow.eval(key % "'Nobody Farmadr'") is None
+
+
+def test_the_logout_keeps_the_money_the_session_read(wow: WowRuntime):
+    """Forever 28.11.2026: every character's saved money was 0; the client answers 0 at the
+    logout, and the facts read there overwrote the money of the session."""
+    boot(wow)
+    me = f"{G}.characters['{ME}']"
+    assert wow.eval(f"{me}.money") == 1234
+    wow.execute("Mock.money = 0")
+    wow.fire("PLAYER_LOGOUT")
+    assert wow.eval(f"{me}.money") == 1234 and wow.eval(f"{me}.seen") is not None
+    wow.execute("Mock.money = 99")
+    wow.fire("PLAYER_MONEY")
+    assert wow.eval(f"{me}.money") == 99
+    assert wow.errors == []
+
+
+def test_a_session_without_a_realm_keeps_its_characters_record(wow: WowRuntime):
+    """Forever 28.11.2026: GetRealmName() answered "" and seven characters stood twice in the
+    Browser, "Name-" beside "Name-Realm"; such a session reaches the record of that name, an old
+    "Name-" record goes into it, and the money saved at the logout (0) is unknown again."""
+    boot(wow)
+    model = wow.eval(
+        f"""(function()
+          local g = {{ characters = {{
+            ["Arnhild-Realm"] = {{ name = "Arnhild", realm = "Realm", level = 12, seen = 1,
+              money = 0, bank = {{ {{ 2589, 1 }} }} }},
+            ["Arnhild-"] = {{ name = "Arnhild", realm = "", level = 15, seen = 2, money = 0 }},
+            ["Bastina-"] = {{ name = "Bastina", realm = "", level = 10, seen = 2, money = 7 }},
+          }}, requests = {{ {{ item = 2589, count = 1, holder = "Arnhild-", asker = "Bastina-" }} }} }}
+          {A}.Model.Ensure(g)
+          return g
+        end)()"""
+    )
+    chars = model.characters
+    assert sorted(chars.keys()) == ["Arnhild-Realm", "Bastina-"]  # no realm known for Bastina
+    arnhild = chars["Arnhild-Realm"]
+    assert (arnhild.level, arnhild.realm, arnhild.money) == (15, "Realm", None)
+    assert arnhild.bank is not None  # what the old record knew stays
+    assert chars["Bastina-"].money == 7
+    assert model.requests[1].holder == "Arnhild-Realm"
+    # this session: the client names no realm
+    wow.execute("GetRealmName = function() return '' end")
+    assert wow.eval(f"{A}.Key()") == ME
+    wow.execute("Mock.money = 50")
+    wow.fire("PLAYER_MONEY")
+    me = f"{G}.characters['{ME}']"
+    assert wow.eval(f"{me}.realm") == "Mock Realm" and wow.eval(f"{me}.money") == 50
+    assert wow.eval(f"{G}.characters['Mockchar-']") is None
+    assert wow.errors == []
 
 
 def test_a_reload_at_the_mailbox_raises_nothing(wow: WowRuntime):

@@ -57,7 +57,7 @@ def test_every_apps_window_is_opened_photographed_and_closed(wow: WowRuntime):
         name = wow.eval(f"{out}.windows[{i}].window")
         if name != before:
             assert wow.eval(f"Bastians.UI.Windows['{name}'].frame:IsShown()") is False, name
-    assert wow.eval("BastiansProbeDB.sequences['w9-2'].at ~= nil") is True
+    assert wow.eval("BastiansProbeDB.sequences['w9-3'].at ~= nil") is True
     lines, wrong = look_windows.report(wow.eval(out))
     assert lines[0].startswith("windows ") and "theme folio, look book" in lines[0]
     assert any("Notes / " in line for line in lines)

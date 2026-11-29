@@ -179,6 +179,29 @@ function S.FolioPalette()
   return folio
 end
 
+-- The paper's palette (core.md "Paper", 25.11.2026): the Paper theme's inks for what lies on a
+-- sheet (`S.paper`), and the one filled plate as the suite's board draws it on paper, in the book's
+-- gold with its dark ink (`primary`, `primaryInk`; the Paper theme fills it in its deep red, on its
+-- own table). A copy of the theme's palette with the two roles more, so a walk over its tokens
+-- finds every ink a page on paper uses.
+local paper
+function S.PaperPalette()
+  if not paper then
+    local base = S.Palette("parchment")
+    local C, H = setmetatable({}, { __index = themeC }), setmetatable({}, { __index = themeH })
+    for token, value in pairs(base.C) do
+      C[token] = value
+    end
+    for token, value in pairs(base.H) do
+      H[token] = value
+    end
+    C.primary, C.primaryInk = C.folioGold, C.folioGoldInk
+    H.primary, H.primaryInk = H.folioGold, H.folioGoldInk
+    paper = { id = "paper", C = C, H = H }
+  end
+  return paper
+end
+
 -- Runs fn with S.C and S.H pointing at the palette, and puts the theme back even on an error.
 function S.WithPalette(palette, fn, ...)
   if not palette or S.C == palette.C then -- the theme, or inside this palette already
@@ -1117,7 +1140,8 @@ end
 -- a fill or a 1 px outline made of pieces: four corners cut from Media/Disc (a disc's quarters) or
 -- Media/Ring* (its outline), and WHITE8X8 bands between them. The radius is a theme token
 -- ("radius", "radiusSmall"), a number, or "pill" (half the frame's height); a theme switch lays the
--- shapes out again. `corners` = "all" (default), "top" or "bottom": the others stay square. A
+-- shapes out again. `corners` = "all" (default), "top", "bottom", "left", "right" (a pill switch's
+-- end parts, 27.11.2026) or "none": the others stay square. A
 -- shape answers SetVertexColor, GetVertexColor, SetAlpha, Show, Hide like the texture it replaces,
 -- so S.tint, S.setEdges and `frame.bg` work on it.
 -- ---------------------------------------------------------------------------------------------
@@ -1177,6 +1201,12 @@ function Shape:Rounded(corner)
     return corner == "TOPLEFT" or corner == "TOPRIGHT"
   elseif c == "bottom" then
     return corner == "BOTTOMLEFT" or corner == "BOTTOMRIGHT"
+  elseif c == "left" then
+    return corner == "TOPLEFT" or corner == "BOTTOMLEFT"
+  elseif c == "right" then
+    return corner == "TOPRIGHT" or corner == "BOTTOMRIGHT"
+  elseif c == "none" then
+    return false
   end
   return true
 end

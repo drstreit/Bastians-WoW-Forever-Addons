@@ -76,7 +76,11 @@ end
 
 -- `framed`: a thin frame drawn over everything, the model too ("3D
 -- image needs a border"); the details page's plate has one, a tile its card's edge.
-function Picture.New(parent, framed)
+-- `round` = { corners = "all" | "top", radius }: the picture takes its card's round corners
+--: its ground a round fill, the
+-- drawing a cover of two halves, each painting's tile the corners it reaches (the game draws
+-- three masks on a texture at most, measured 25.11.2026); a 3D model takes no mask.
+function Picture.New(parent, framed, round)
   local f = CreateFrame("Frame", nil, parent)
   if f.SetClipsChildren then
     f:SetClipsChildren(true) -- the painting's tiles and the model stay inside the picture
@@ -87,9 +91,15 @@ function Picture.New(parent, framed)
     f.rim:SetFrameLevel((f:GetFrameLevel() or 0) + 8) -- above the model
     f.rim.edges = S.roundEdges(f.rim, S.C.cardEdge, "radius")
   end
-  f.ground = S.fill(f, S.C.panel, "BACKGROUND")
-  f.art = f:CreateTexture(nil, "ARTWORK")
-  f.art:SetAllPoints(f)
+  if round then
+    S.roundCorners(f, round)
+    f.ground = S.roundFill(f, S.C.panel, f.roundRadius, "BACKGROUND", round.corners)
+    f.art = S.roundCover(f, "ARTWORK")
+  else
+    f.ground = S.fill(f, S.C.panel, "BACKGROUND")
+    f.art = f:CreateTexture(nil, "ARTWORK")
+    f.art:SetAllPoints(f)
+  end
   f.paint = {} -- the painting's tiles (Scenery's pool)
   f.glyph = f:CreateTexture(nil, "ARTWORK")
   f.glyph:SetPoint("CENTER", f, "CENTER", 0, 0)
@@ -101,6 +111,18 @@ function Picture.New(parent, framed)
   f.dot:SetSize(10, 10)
   S.tint(f.dot, S.C.gold, 1)
   return f
+end
+
+-- The painting's tiles take the picture's round corners they reach, again at every draw: a
+-- pooled tile lies elsewhere in the next cut.
+local function roundPaint(f)
+  if f.roundMasks then
+    for _, tex in ipairs(f.paint) do
+      if tex:IsShown() then
+        S.roundTile(f, tex)
+      end
+    end
+  end
 end
 
 local function hidePaint(f)
@@ -175,6 +197,7 @@ function Picture.Draw(f, e, w, h)
       B.UI.Scenery.DrawCut(f, f.paint, p[1], p[2], p[3], w, h, span, Picture.PAINT_ALPHA, nil, true)
     if px then
       drew = "painting"
+      roundPaint(f)
       if not e.npc and e.place then
         f.dot:ClearAllPoints()
         f.dot:SetPoint("CENTER", f, "TOPLEFT", px, -py)

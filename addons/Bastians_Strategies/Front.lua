@@ -461,7 +461,7 @@ end
 
 local function newTile(parent)
   local t = paperFrame(parent)
-  t.pic = Picture.New(t)
+  t.pic = Picture.New(t, nil, { corners = "top", radius = Front.RADIUS }) -- the card's round top
   t.pic:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
   -- the torn foot of the picture, in the paper's colour, over the picture and its model
   t.tear = S.deckle(t, 8, "folioPaper")

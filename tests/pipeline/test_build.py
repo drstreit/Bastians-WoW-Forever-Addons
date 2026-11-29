@@ -69,7 +69,7 @@ def test_pack_content_follows_the_schema():
     by_name = {p.pack.name: p for p in result.packs}
     assert by_name["world"].counts == {
         "area": 1,
-        "dungeon": 1,
+        "dungeon": 3,  # the Deadmines, Onyxia's Lair and Molten Core (data.md "Raid status")
         "entrance": 1,
         "flightpath": 5,
         "node": 0,

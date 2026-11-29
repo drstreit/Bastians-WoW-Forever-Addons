@@ -832,6 +832,64 @@ def merge_fdb_api(world: World, s: Sources) -> None:
     world.notes.extend(api.notes)
 
 
+def merge_fdb_raid_status(world: World, s: Sources) -> None:
+    """ForeverDB's raid status (data.md "Raid status" RS2): a dungeon record gets `status` =
+    {state, opens} where `/dungeons` says something (open, announced with its date, in the game
+    files only); no field means unknown and shows nothing. Runs after `merge_dungeons`, which
+    makes the records. Only ids, words and dates are taken; no other source knows this."""
+    api = s.fdb_api
+    if api is None:
+        return
+    counts = {"open": 0, "announced": 0, "files": 0}
+    absent: list[int] = []
+    for r in api.raids:
+        if r.state is not None:
+            rec = world.get("dungeon", r.id)
+            if rec is None:
+                absent.append(r.id)
+            else:
+                rec["status"] = (
+                    {"state": r.state, "opens": r.opens} if r.opens else {"state": r.state}
+                )
+                counts[r.state] += 1
+        if r.kind == "raid":
+            world.raid_status.append(
+                {
+                    "name": r.name,
+                    "id": r.id,
+                    "word": r.word,
+                    "state": r.state,
+                    "opens": r.opens,
+                    "source": r.source,
+                    "page": r.page,
+                }
+            )
+    for a in api.announced:  # the raids the client lacks (RS5 carries them into the pack)
+        world.raid_status.append(
+            {
+                "name": a.name,
+                "id": None,
+                "word": "announced",
+                "state": None,
+                "opens": a.opens,
+                "source": a.source,
+                "page": None,
+            }
+        )
+    if api.raids:
+        world.notes.append(
+            f"ForeverDB API raid status: {len(api.raids)} instances read; "
+            f"{counts['open']} open, {counts['announced']} announced with a date, "
+            f"{counts['files']} in the game files only"
+            + (
+                f"; {len(absent)} without a dungeon record here: "
+                + ", ".join(str(i) for i in absent)
+                if absent
+                else ""
+            )
+        )
+
+
 def _places_of(world: World, refs: list[str], limit: int) -> list[list]:
     """Up to `limit` places of the things named, as a quest's place rows."""
     out: list[list] = []
@@ -2328,6 +2386,7 @@ def build_world(s: Sources) -> World:
     merge_client_quest_areas(world, s)
     merge_dungeons(world, s)
     derive_dungeon_quests(world, s)
+    merge_fdb_raid_status(world, s)  # after the dungeon records exist
     merge_nodes(world, s)
     merge_flightpaths(world, s)
     prune_classic_spawns(world)

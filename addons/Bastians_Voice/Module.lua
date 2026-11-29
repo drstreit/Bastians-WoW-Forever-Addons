@@ -1,12 +1,11 @@
 -- Bastian's Voice, the modules (voice.md): `Voice` with the play action and the settings,
--- `Voice.Orbit` the round panel, `Voice.Talk` the conversation (off by default), `/bv`.
+-- `Voice.Orbit` the round panel, `/bv`.
 local ADDON, ns = ...
 local B = Bastians
 local L = ns.L
 local Voice = ns.Voice
 local SD = ns.SpokenData
 local Orbit = ns.Orbit
-local Talk = ns.Talk
 
 local callbacks = {}
 
@@ -208,6 +207,19 @@ local mod = B:NewModule("Voice", {
   },
   options = OPTIONS,
   OnEnable = function(self)
+    -- the conversation went with ADR 0091 (25.11.2026): its trace is dropped; its saved switch
+    -- stays in the profile for the quest window to read once (quests.md QW10)
+    local modules = BastiansVoiceDB and BastiansVoiceDB.global and BastiansVoiceDB.global.modules
+    if type(modules) == "table" and type(modules.Talk) == "table" then
+      modules.Talk.talkTrace = nil
+    end
+    -- the old switch passes to the quest window (quests.md QW10): a profile that had the
+    -- conversation on gets the quest window on, unless the player chose there already
+    local own = self.db and self.db.profile and rawget(self.db.profile, "modules")
+    local talk = type(own) == "table" and rawget(own, "Talk") or nil
+    if type(talk) == "table" and talk.enabled == true then
+      B:Inherit("Quests.Talk", "enabled", true)
+    end
     registerAction(self)
     listen(self)
     -- the suite's own words (Core's B:Tell, plan-launch-review R5.3): the Orbiter speaks them
@@ -217,6 +229,25 @@ local mod = B:NewModule("Voice", {
       end,
       Speak = function(text)
         return Voice.SpeakWords(text)
+      end,
+      -- the quest window's voice control (quests.md "The voice on the page", QW8); called
+      -- with a dot as the two above
+      Play = function(ref, opts)
+        return Voice.PlayPage(ref, opts)
+      end,
+      Stop = function()
+        Voice.StopAll()
+        return true
+      end,
+      Pause = function()
+        Voice.TogglePause()
+        return true
+      end,
+      Now = function()
+        return Voice.NowPage()
+      end,
+      ReadAlong = function(paragraphs, mark, after)
+        return Voice.ReadAlong(paragraphs, mark, after)
       end,
     })
     self:RegisterEvent("VOICE_CHAT_TTS_PLAYBACK_STARTED", Voice.TtsStarted) -- the hold (S2)
@@ -257,7 +288,6 @@ local mod = B:NewModule("Voice", {
 Voice.mod = mod
 mod.Voice = Voice
 mod.Orbit = Orbit
-mod.Talk = Talk
 mod.SpokenData = SD
 
 B:NewModule("Voice.Orbit", {
@@ -265,7 +295,7 @@ B:NewModule("Voice.Orbit", {
   options = {
     {
       type = "note",
-      text = L["The round panel: the zone, the dungeon, the areas, the quest givers and their quests, bosses and books around you."], -- luacheck: ignore 631 (a locale key stays one literal)
+      text = L["The round panel: the zone, the dungeon, the areas, bosses and books around you."],
     },
   },
   OnEnable = function(self)
@@ -276,32 +306,46 @@ B:NewModule("Voice.Orbit", {
   end,
 })
 
-B:NewModule("Voice.Talk", {
-  title = L["Conversation without windows"],
-  defaults = { profile = { enabled = false, pauseKey = "shift" } }, -- off by default
+-- The quiet talk (ADR 0092; voice.md "The quiet talk"): quests by a nod, without a window. Off by
+-- default; the welcome's Wanderer pack switches it on.
+B:NewModule("Voice.Quiet", {
+  title = L["The quiet talk"],
+  defaults = { profile = { enabled = false, hint = true, pauseKey = "shift", subtitleScale = 1 } },
   options = {
     {
       type = "note",
-      text = L["Talking to an NPC shows its quests and what to say on the orbit; the game's gossip and quest windows stay shut."], -- luacheck: ignore 631 (a locale key stays one literal)
+      text = L["Talking to a quest giver shows no window: you hear the quest (Spoken) or read it low on the screen, and nod to take it (/nod, the Gestures ring's Nod, or the Yes key). /no or walking away is not now."], -- luacheck: ignore 631 (a locale key stays one literal)
     },
+    { type = "toggle", key = "hint", label = L["Show the hint under the words"] },
     {
       type = "select",
       key = "pauseKey",
-      label = L["Hold to keep the game's windows this visit"],
+      label = L["Hold to keep the game's window this talk"],
       values = { shift = L["Shift"], ctrl = L["Ctrl"], alt = L["Alt"] },
+    },
+    { type = "range", key = "subtitleScale", label = L["Size of the words"], min = 0.5, max = 2, step = 0.1 },
+    {
+      type = "execute",
+      label = L["Move the subtitles"],
+      func = function()
+        ns.Subtitle.Sample(true)
+      end,
     },
   },
   OnEnable = function(self)
-    Talk.Attach(self)
+    ns.QuietTalk.Attach(self)
   end,
   OnDisable = function()
-    Talk.Detach()
+    ns.QuietTalk.Detach()
   end,
 })
+mod.Quiet = ns.QuietTalk
+mod.QuietModel = ns.Quiet
 
--- the heard list, what plays, or the conversation changed (hosts that draw them re-render)
+-- the heard list or what plays changed (hosts that draw them re-render)
 B:DeclareMessage("BASTIANS_VOICE_CHANGED")
-B:DeclareMessage("BASTIANS_VOICE_TALK")
+-- a nod of the quiet talk did something: questID, "accept" or "complete" (the welcome's bonus step)
+B:DeclareMessage("BASTIANS_VOICE_NOD")
 
 function Voice.ResetOrbit()
   mod.db.profile.scale = 100
@@ -343,6 +387,8 @@ BINDING_NAME_BASTIANS_VOICE_ORBIT = L["Toggle the Orbiter"]
 BINDING_NAME_BASTIANS_VOICE_PLAY = L["Orbiter: play or pause"]
 BINDING_NAME_BASTIANS_VOICE_STOP = L["Orbiter: stop"]
 BINDING_NAME_BASTIANS_VOICE_HEARD = L["Orbiter: mark heard"]
+BINDING_NAME_BASTIANS_VOICE_YES = L["Quiet talk: yes (nod to the speaker)"]
+BINDING_NAME_BASTIANS_VOICE_NOTNOW = L["Quiet talk: not now"]
 
 function Voice.MarkNowHeard()
   local now = Voice.Now()

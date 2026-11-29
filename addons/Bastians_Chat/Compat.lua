@@ -42,8 +42,8 @@ function Compat.ChatHead(box)
     return (type(v) == "string" or type(v) == "number") and tostring(v) or nil
   end
   if chatType == "CHANNEL" then
-    local target = attr("channelTarget")
-    return target and ("/" .. target) or nil
+    local n = Compat.ChannelNumber(Compat.BarAttr(box, "channelTarget"))
+    return n and ("/" .. n) or nil
   end
   local slash = rawget(_G, "SLASH_" .. chatType .. "1")
   if type(slash) ~= "string" then
@@ -285,6 +285,119 @@ function Compat.ChannelChoices()
   return out
 end
 
+-- The channels the server offers here (ADR 0095, X29): `EnumerateServerChannels()` answers their
+-- names ("General", "Trade", "LocalDefense", "LookingForGroup", "Services", as the retail family
+-- has it; assumed on Forever), each without its zone. -> { name }, or nil when the call is missing.
+function Compat.ServerChannels()
+  local f = fn("EnumerateServerChannels")
+  if not f then
+    return nil
+  end
+  local ok, a, b, c, d, e, f6, g, h, i, j = pcall(f)
+  if not ok then
+    return nil
+  end
+  local out, seen = {}, {}
+  for _, v in ipairs({ a, b, c, d, e, f6, g, h, i, j }) do
+    v = Compat.Plain(v)
+    if type(v) == "string" and v ~= "" then
+      local base = ns.Model.ChannelBase(v)
+      if not seen[base] then
+        seen[base] = true
+        out[#out + 1] = base
+      end
+    end
+  end
+  return out
+end
+
+-- The chat frame a joined channel shows in: the default one, where Chat reads every line.
+local function addToFrame(name)
+  local frame = rawget(_G, "DEFAULT_CHAT_FRAME")
+  if type(frame) ~= "table" then
+    return
+  end
+  if type(frame.AddChannel) == "function" then
+    pcall(frame.AddChannel, frame, name)
+    return
+  end
+  local add = fn("ChatFrame_AddChannel") or fn("ChatFrameUtil.AddChannel")
+  if add then
+    pcall(add, frame, name)
+  end
+end
+
+-- Joins a channel as the game's /join does (`JoinPermanentChannel`, else `JoinChannelByName`,
+-- saved in the chat settings) and shows it in the default chat frame; assumed on Forever (X29).
+-- -> true when the call was made.
+function Compat.JoinChannel(name)
+  if type(name) ~= "string" or name == "" then
+    return false
+  end
+  local join = fn("JoinPermanentChannel") or fn("JoinChannelByName")
+  if not join then
+    return false
+  end
+  local frame = rawget(_G, "DEFAULT_CHAT_FRAME")
+  local id = type(frame) == "table" and type(frame.GetID) == "function" and frame:GetID() or 1
+  local ok = pcall(join, name, nil, id, false)
+  if ok then
+    addToFrame(name)
+  end
+  return ok
+end
+
+function Compat.LeaveChannel(name)
+  local leave = fn("LeaveChannelByName")
+  if not leave or type(name) ~= "string" or name == "" then
+    return false
+  end
+  return pcall(leave, name)
+end
+
+-- What the game's channel list says of each channel (X31): { name, number, count, category },
+-- `category` as the client names it ("CHANNEL_CATEGORY_WORLD", "_CUSTOM", "_GROUP"); empty when
+-- the calls are missing.
+function Compat.ChannelDetails()
+  local out = {}
+  local num, info = fn("GetNumDisplayChannels"), fn("GetChannelDisplayInfo")
+  if not (num and info) then
+    return out
+  end
+  local okN, n = pcall(num)
+  for i = 1, (okN and tonumber(n) or 0) do
+    local ok, name, header, _, number, count, _, category = pcall(info, i)
+    name = ok and Compat.Plain(name) or nil
+    if type(name) == "string" and not header then
+      out[#out + 1] = {
+        name = ns.Model.ChannelBase(name),
+        number = tonumber(Compat.Plain(number)),
+        count = tonumber(Compat.Plain(count)),
+        category = type(Compat.Plain(category)) == "string" and category or nil,
+      }
+    end
+  end
+  return out
+end
+
+-- The zone's name for the shared feed's "heard in" (GetRealZoneText), or nil.
+function Compat.ZoneName()
+  local f = fn("GetRealZoneText") or fn("GetZoneText")
+  local ok, name = pcall(f or function() end)
+  name = ok and Compat.Plain(name) or nil
+  return type(name) == "string" and name ~= "" and name or nil
+end
+
+-- Whether the player ignores a name (C_FriendList.IsIgnored, else the old global).
+function Compat.IsIgnored(name)
+  local f = fn("C_FriendList.IsIgnored") or fn("IsIgnored")
+  if not f or type(name) ~= "string" then
+    return false
+  end
+  local ok, yes = pcall(f, name)
+  return ok and Compat.Plain(yes) == true
+end
+
 function Compat.ItemIcon(id)
   local f = fn("C_Item.GetItemIconByID") or fn("GetItemIcon")
   if f and id then
@@ -292,6 +405,89 @@ function Compat.ItemIcon(id)
     return ok and icon or nil
   end
   return nil
+end
+
+-- The player's realm as chat lines name it ("ArgentDawn"), or nil.
+function Compat.RealmName()
+  local f = fn("GetNormalizedRealmName")
+  local ok, realm = pcall(f or function() end)
+  realm = ok and Compat.Plain(realm) or nil
+  return type(realm) == "string" and realm ~= "" and realm or nil
+end
+
+-- A unit's player by the whole name the game delivers to (Core's Compat.FullName: "First Surname"
+-- on Forever, the form a chat line names its sender in; UnitName's second value is the surname,
+-- never a realm: forever-api.md, 08.11.2026), nil when there is none.
+function Compat.UnitFullName(unit)
+  local f = B.Compat and B.Compat.FullName
+  local ok, name = pcall(f or function() end, unit)
+  name = ok and Compat.Plain(name) or nil
+  if type(name) ~= "string" or name == "" or name == rawget(_G, "UNKNOWNOBJECT") then
+    return nil
+  end
+  return name
+end
+
+-- A unit's GUID, or nil.
+function Compat.UnitGuid(unit)
+  local f = fn("UnitGUID")
+  local ok, guid = pcall(f or function() end, unit)
+  guid = ok and Compat.Plain(guid) or nil
+  return type(guid) == "string" and guid ~= "" and guid or nil
+end
+
+-- The player's group without the player (CR2: who was grouped with): { { name (the whole name,
+-- Compat.UnitFullName), guid, level, guild }, ... }, every part the client does not answer nil;
+-- nil outside a group. The unit functions on raidN and partyN are the retail family's (assumed on
+-- Forever); a raid's units hold the player too.
+function Compat.GroupMembers()
+  if not Compat.GroupSize() then
+    return nil
+  end
+  local raid = fn("IsInRaid")
+  local units = {}
+  if raid and Compat.Plain(raid()) == true then
+    for i = 1, 40 do
+      units[#units + 1] = "raid" .. i
+    end
+  else
+    for i = 1, 4 do
+      units[#units + 1] = "party" .. i
+    end
+  end
+  local exists, levelOf, guildOf = fn("UnitExists"), fn("UnitLevel"), fn("GetGuildInfo")
+  local isUnit = fn("UnitIsUnit")
+  local me = Compat.UnitFullName("player")
+  local out = {}
+  for _, unit in ipairs(units) do
+    local ok, there = pcall(exists or function() end, unit)
+    local name = ok and Compat.Plain(there) and Compat.UnitFullName(unit) or nil
+    local okMe, isMe = pcall(isUnit or function() end, unit, "player")
+    if name and name ~= me and not (okMe and Compat.Plain(isMe) == true) then
+      local okL, level = pcall(levelOf or function() end, unit)
+      level = okL and tonumber(Compat.Plain(level)) or nil
+      local okG, guild = pcall(guildOf or function() end, unit)
+      guild = okG and Compat.Plain(guild) or nil
+      out[#out + 1] = {
+        name = name,
+        guid = Compat.UnitGuid(unit),
+        level = level and level > 0 and level or nil,
+        guild = type(guild) == "string" and guild ~= "" and guild or nil,
+      }
+    end
+  end
+  return out
+end
+
+-- The money both put into the open trade, in copper: the player's, the partner's (nil unknown).
+function Compat.TradeMoney()
+  local function money(name)
+    local f = fn(name)
+    local ok, v = pcall(f or function() end)
+    v = ok and tonumber(Compat.Plain(v)) or nil
+    return v
+  end
+  return money("GetPlayerTradeMoney"), money("GetTargetTradeMoney")
 end
 
 -- The player's own name, "Name-Realm".
@@ -306,6 +502,38 @@ end
 
 local function short(name)
   return type(name) == "string" and (name:match("^([^%-]+)") or name) or nil
+end
+
+-- The client's region as its portal names it ("EU", "US"; the CVar `portal`), lower case, or nil.
+-- Never the region's number (CLAUDE.md §12: GetCurrentRegion answered 110 on the Forever beta).
+function Compat.Portal()
+  local get = fn("C_CVar.GetCVar") or fn("GetCVar")
+  local ok, v = pcall(get or function() end, "portal")
+  v = ok and Compat.Plain(v) or nil
+  return type(v) == "string" and v:match("^%a+$") and v:lower() or nil
+end
+
+-- A character's page on Blizzard's armory for WoW Forever, or nil (realm or region unknown). The
+-- form is the one Blizzard's site itself redirects to (`/character/forever-eu/<realm>/<name>` went
+-- to `/en-us/worldsoul/forever-eu/armory/character/<realm>/<name>`, 28.11.2026); the realm's slug
+-- (lower case, a word break before an inner capital: "ArgentDawn" is "argent-dawn") is assumed.
+function Compat.ArmoryLink(name)
+  if type(name) ~= "string" or name == "" then
+    return nil
+  end
+  local who, realm = name:match("^([^%-]+)%-(.+)$")
+  who = who or name
+  realm = realm or (fn("GetNormalizedRealmName") and GetNormalizedRealmName()) or nil
+  local region = Compat.Portal()
+  if type(realm) ~= "string" or realm == "" or not region then
+    return nil
+  end
+  local slug = realm:gsub("(%l)(%u)", "%1-%2"):lower()
+  return ("https://worldofwarcraft.blizzard.com/en-us/worldsoul/forever-%s/armory/character/%s/%s"):format(
+    region,
+    slug,
+    who:lower()
+  )
 end
 
 -- How the player knows `name` (plan-chat-v3.md §2.2): "self", "friend", "guild", "group", or
@@ -483,6 +711,82 @@ function Compat.BarTarget(box)
     return type(v) == "string" and v or nil
   end
   return attr("chatType"), attr("tellTarget")
+end
+
+-- One of a bar's attributes as plain text or a number (chatType, stickyType, tellTarget,
+-- channelTarget), nil where it has none or the value is secret. Read only: Chat never sets the
+-- game's bar's attributes (a value addon code put there would taint what the bar runs).
+function Compat.BarAttr(box, name)
+  if type(box) ~= "table" or type(box.GetAttribute) ~= "function" then
+    return nil
+  end
+  local ok, v = pcall(box.GetAttribute, box, name)
+  v = ok and Compat.Plain(v) or nil
+  return (type(v) == "string" or type(v) == "number") and v or nil
+end
+
+-- The bar Enter opens: the game's own choice (ChatFrameUtil.ChooseBoxForSend reads which bar was
+-- last active; it changes nothing), else the first chat frame's. Assumed on Forever (probe X27);
+-- read in the UI source of its branch, 28.11.2026.
+function Compat.EnterBar()
+  local choose = fn("ChatFrameUtil.ChooseBoxForSend") or fn("ChatEdit_ChooseBoxForSend")
+  if choose then
+    local ok, box = pcall(choose)
+    if ok and type(box) == "table" then
+      return box
+    end
+  end
+  local box = rawget(_G, "ChatFrame1EditBox")
+  return type(box) == "table" and box or nil
+end
+
+-- The chat types the game keeps for the next Enter after a line went there (the client's
+-- ChatTypeInfo[type].sticky; these are its defaults where the table cannot be read): a yell or an
+-- emote goes back to where the player wrote before.
+Compat.STICKY = {
+  SAY = true,
+  PARTY = true,
+  RAID = true,
+  INSTANCE_CHAT = true,
+  GUILD = true,
+  OFFICER = true,
+  WHISPER = true,
+  BN_WHISPER = true,
+  CHANNEL = true,
+}
+
+function Compat.Sticky(chatType)
+  if type(chatType) ~= "string" then
+    return false
+  end
+  local info = rawget(_G, "ChatTypeInfo")
+  local entry = type(info) == "table" and rawget(info, chatType) or nil
+  local sticky = type(entry) == "table" and Compat.Plain(rawget(entry, "sticky")) or nil
+  if type(sticky) == "number" then
+    return sticky == 1
+  end
+  return Compat.STICKY[chatType] == true
+end
+
+-- A channel's number from a bar's channel target, which "may be a name or an index" (the game's
+-- own comment, ChatFrameEditBox.lua): the name's number through GetChannelName.
+function Compat.ChannelNumber(target)
+  if type(target) == "number" then
+    return target
+  end
+  if type(target) ~= "string" or target == "" then
+    return nil
+  end
+  if tonumber(target) then
+    return tonumber(target)
+  end
+  local get = fn("GetChannelName")
+  if not get then
+    return nil
+  end
+  local ok, id = pcall(get, target)
+  id = ok and Compat.Plain(id) or nil
+  return type(id) == "number" and id > 0 and id or nil
 end
 
 -- Is `name` in the player's party or raid?
@@ -730,6 +1034,51 @@ local function classOfGuid(guid)
     return file, type(localized) == "string" and localized ~= "" and localized or nil
   end
   return nil
+end
+
+-- What the client tells of a player's GUID (ADR 0094, the board's portraits): { class (file
+-- name), className, race (englishRace), raceName, sex (2 male, 3 female) }, every part the client
+-- does not answer nil; nil for no GUID. Race and sex of a stranger's line are assumed (probe X20).
+function Compat.PlayerOfGuid(guid)
+  local f = fn("GetPlayerInfoByGUID")
+  if not (f and type(guid) == "string" and guid ~= "") then
+    return nil
+  end
+  local ok, className, class, raceName, race, sex = pcall(f, guid)
+  if not ok then
+    return nil
+  end
+  local function text(v)
+    v = Compat.Plain(v)
+    return type(v) == "string" and v ~= "" and v or nil
+  end
+  sex = tonumber(Compat.Plain(sex))
+  return {
+    class = text(class),
+    className = text(className),
+    race = text(race),
+    raceName = text(raceName),
+    sex = (sex == 2 or sex == 3) and sex or nil,
+  }
+end
+
+-- The player's own look (their runs on the board): { race, raceName, sex, class, className },
+-- the parts the client answers; UnitSex is assumed on Forever (forever-api.md).
+function Compat.PlayerLook()
+  local look = {}
+  local race, sex, class = fn("UnitRace"), fn("UnitSex"), fn("UnitClass")
+  local okR, raceName, raceFile = pcall(race or function() end, "player")
+  if okR then
+    look.raceName, look.race = Compat.Plain(raceName), Compat.Plain(raceFile)
+  end
+  local okS, s = pcall(sex or function() end, "player")
+  s = okS and tonumber(Compat.Plain(s)) or nil
+  look.sex = (s == 2 or s == 3) and s or nil
+  local okC, className, classFile = pcall(class or function() end, "player")
+  if okC then
+    look.className, look.class = Compat.Plain(className), Compat.Plain(classFile)
+  end
+  return look
 end
 
 -- The unit a player is now, by name (V26: a face the game can draw): the group by name, the

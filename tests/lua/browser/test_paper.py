@@ -1,6 +1,7 @@
 """A page on paper draws in the paper's colours only (ADR 0054; white,
-yellow and teal words on parchment). Every text of the Browser's page is walked: its ink is a colour
-of the paper's palette, and every colour code inside it is one of the paper's codes."""
+yellow and teal words on parchment; since 25.11.2026 on Core's paper, core.md "Paper"). Every
+text of the Browser's page is walked: its ink is a colour of the paper's palette, and every colour
+code inside it is one of the paper's codes."""
 
 from harness import WowRuntime
 
@@ -16,7 +17,7 @@ DS = f"{MOD}.dossier"
 # Found = { "ink r,g,b :: text" | "code |cffrrggbb :: text" } for every text that is not the paper's
 WALK = """
 local S = Bastians.UI.Style
-local paper = S.Palette("parchment")
+local paper = S.PaperPalette()
 local okCodes, okInk = {}, {}
 for k, v in pairs(paper.H) do if type(v) == "string" then okCodes[v:lower()] = k end end
 local function key(r, g, b) return math.floor(r * 255 + 0.5) .. "," .. math.floor(g * 255 + 0.5) .. "," .. math.floor(b * 255 + 0.5) end
@@ -79,7 +80,8 @@ def test_a_page_on_paper_holds_no_colour_of_the_theme(wow: WowRuntime):
     for ref in ("zone:1429", "quest:62", "quest:176", "npc:240", "zone:1429"):
         assert foreign(wow, ref) == [], ref
         assert foreign(wow, ref, hover=True) == [], ref + " after the mouse"
-    assert wow.eval(f"{DS}.palette == Bastians.UI.Style.Palette('parchment')") is True
+    # the paper's palette (core.md "Paper"): the Paper theme's inks and the board's gold plate
+    assert wow.eval(f"{DS}.palette == Bastians.UI.Style.PaperPalette()") is True
     assert wow.errors == []
 
 

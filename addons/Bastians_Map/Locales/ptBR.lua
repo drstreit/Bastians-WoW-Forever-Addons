@@ -16,6 +16,8 @@ ns.L:Register("ptBR", {
   ["Auction House"] = "Casa de Leilões",
   ["Inn"] = "Estalagem",
   ["Flight master"] = "Mestre de Voo",
+  ["Alliance"] = "Aliança",
+  ["Horde"] = "Horda",
   ["Stable"] = "Estábulo",
   ["and %d more"] = "e mais %d",
   ["City & dungeon map"] = "Mapa de cidades e masmorras",

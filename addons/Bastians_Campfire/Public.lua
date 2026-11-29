@@ -15,6 +15,7 @@ Public.JOIN_DELAY = 15 -- seconds after the login: the game's own channels keep 
 Public.SEND_EVERY = 300 -- seconds: one public share at most this often
 Public.FROM_EVERY = 300 -- seconds: one fire per sender at most this often
 Public.MAX_FIRES = 20 -- public fires kept at once (the rest wait until older ones expire)
+Public.REST_LINGER = 60 -- seconds the channel stays after the rest by a fire ended (ADR 0095 decision 6)
 
 local mod
 local number -- the channel's number while joined
@@ -22,8 +23,35 @@ local sentAt -- GetTime() of our last public share
 local heard = {} -- sender -> GetTime() of their last fire (memory only)
 local senders = setmetatable({}, { __mode = "k" }) -- fire -> sender name (memory only)
 
+local resting = false -- the player rests by a fire, or did less than REST_LINGER seconds ago
+local restSerial = 0
+
+-- The channel is joined while the switch is on, and while the player rests by a fire (owner,
+-- 28.11.2026: "should also be auto joined when I sit at a campfire - and left when standing up").
 local function on()
-  return mod and mod:IsEnabled() and mod.db.profile.public == true
+  return mod and mod:IsEnabled() and (mod.db.profile.public == true or resting)
+end
+
+-- The rest by a fire began or ended (Watch.Read): joined at once, left a minute after the end, so
+-- standing up and sitting down again does not join twice.
+function Public.OnRest(now)
+  restSerial = restSerial + 1
+  if now then
+    resting = true
+    return Public.Apply()
+  end
+  local serial = restSerial
+  C_Timer.After(Public.REST_LINGER, function()
+    if serial == restSerial then
+      resting = false
+      Public.Apply()
+    end
+  end)
+  return number
+end
+
+function Public.Resting()
+  return resting
 end
 
 local function short(name)

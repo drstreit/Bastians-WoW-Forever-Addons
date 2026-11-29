@@ -54,6 +54,55 @@ function Poi.TrainerWords(subname)
   return words
 end
 
+-- The profession a trainer teaches, as its English name (the locale key), from the subname (owner,
+-- Forever 24.11.2026: "teaches 66" should be "the word for what he teaches"): "Tailoring Trainer"
+-- and "Artisan Tailor" -> "Tailoring". Nil for a class trainer ("Mage Trainer") and any other
+-- subname. Pure.
+local PROFESSIONS = {
+  "Alchemy",
+  "Blacksmithing",
+  "Cooking",
+  "Enchanting",
+  "Engineering",
+  "First Aid",
+  "Fishing",
+  "Herbalism",
+  "Leatherworking",
+  "Mining",
+  "Skinning",
+  "Tailoring",
+}
+local CRAFTSMAN = {
+  alchemist = "Alchemy",
+  blacksmith = "Blacksmithing",
+  armorsmith = "Blacksmithing",
+  weaponsmith = "Blacksmithing",
+  cook = "Cooking",
+  chef = "Cooking",
+  enchanter = "Enchanting",
+  engineer = "Engineering",
+  fisherman = "Fishing",
+  herbalist = "Herbalism",
+  leatherworker = "Leatherworking",
+  miner = "Mining",
+  skinner = "Skinning",
+  tailor = "Tailoring",
+}
+
+function Poi.TrainerTrade(subname)
+  local words = Poi.TrainerWords(subname)
+  if words then
+    for _, name in ipairs(PROFESSIONS) do
+      if words:lower() == name:lower() then
+        return name
+      end
+    end
+    return nil
+  end
+  local last = type(subname) == "string" and subname:match("(%a+)%s*$")
+  return last and CRAFTSMAN[last:lower()] or nil
+end
+
 -- What a trainer or a vendor's card says it is: "Enchanter", "Alchemy Supplies" (owner, Forever
 -- 08.11.2026: "we do not say what kind of trainer or vendors these are, even when we have the
 -- info"); nil for anyone else, and for one without a subname.

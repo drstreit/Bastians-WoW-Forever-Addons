@@ -78,6 +78,10 @@ def test_the_page_is_a_spread_of_paper_with_the_title_at_27(wow: WowRuntime):
     w = wow.eval(f"{LEFT}.width")
     assert wow.eval(f"{LEFT}.wonderMat:IsShown()") is True
     assert tuple(wow.eval(f"{LEFT}.wonderPic:GetSize()")) == (w - 10, (w - 10) // 2)
+    # its four corners round as its rim
+    for half in ("top", "foot"):  # three masks on a texture at most: two halves of two
+        assert wow.eval(f"{LEFT}.wonderPic.art.{half}:GetNumMaskTextures()") == 2
+    assert wow.eval(f"{LEFT}.wonderPic.roundMasks[1]:GetWidth() == {S}.SHAPE.radius") is True
     # another page takes the theme's ground again and the wonder's parts go
     wow.execute(f"{WIN}.Show({{ kind = 'title' }})")
     for page in (LEFT, RIGHT):

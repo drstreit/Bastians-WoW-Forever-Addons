@@ -201,7 +201,7 @@ ns.L:Register("zhCN", {
   ["Right click: share the fire"] = "右键：分享篝火",
   ["Shift-click: hide until something changes"] = "Shift-点击：隐藏，直到状态改变",
   ["Drag: move"] = "拖动：移动",
-  ["Click: use it. Right click: the next one."] = "点击：使用。右键：下一个。",
+  ["Click: use it."] = "点击：使用。",
   ["Click: light a fire. Right click: the next kit. Drag: move."] = "点击：生火。右键：下一个套件。拖动：移动。",
   ["Does not stack with your %s."] = "无法与你的%s叠加。",
   ["Sit again for a minute afterwards to get its buff."] = "之后请再坐一分钟以获得其效果。",

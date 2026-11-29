@@ -3,6 +3,9 @@ local _, ns = ...
 local B = Bastians
 ns.L = ns.L or B.NewLocale()
 ns.L:Register("zhTW", {
+  -- Browser.lua: the raids announced but not in the game (data.md "Raid status" RS5, 26.11.2026)
+  ["Announced, not in the game yet"] = "已公布，尚未加入遊戲",
+  ["Data from ForeverDB.net (https://foreverdb.net)"] = "資料來自 ForeverDB.net (https://foreverdb.net)",
   -- bookmarks, history, search
   ["Bookmarked"] = "已加入書籤",
   ["Bookmark"] = "書籤",

@@ -1,8 +1,9 @@
--- The two secure buttons of Bastian's Campfire (campfire.md "The flame", "Lighting a fire"): the foot
--- icon at the flame, which places what the camp lacks or throws the Violet Dust, and the minimap
--- button that lights a kit away from a fire. Using an item needs a secure button the player clicks:
--- both are created, set and moved only out of combat (CLAUDE.md golden rule 6), and the foot is placed
--- by screen coordinates, never anchored to the flame, so the flame stays free in combat.
+-- The secure buttons of Bastian's Campfire (campfire.md "The flame", "Lighting a fire"): the foot
+-- icons at the flame, one for each thing that can be added here (a feature the camp lacks, the
+-- Violet Dust), and the minimap button that lights a kit away from a fire. Using an item needs a
+-- secure button the player clicks: all are created, set and moved only out of combat (CLAUDE.md
+-- golden rule 6), and the foot icons are placed by screen coordinates, never anchored to the
+-- flame, so the flame stays free in combat.
 local _, ns = ...
 local B = Bastians
 local L = ns.L
@@ -14,10 +15,13 @@ local Offer = {}
 ns.Offer = Offer
 
 local FOOT_SIZE = 26
+local FOOT_GAP = 6 -- between two foot icons in their row
+local FOOT_MAX = 5 -- foot icons at most (every feature the camp lacks and the dust fit)
 local LIGHT_ANGLE = 160 -- degrees around the minimap, until the player drags it
 
-local mod, foot, lighter, readyTimer
-local footAt, lightAt = 1, 1 -- how far the right click has gone through the offers
+local mod, lighter, readyTimer
+local feet = {} -- the foot icons, the first at the flame's foot, the others in a row beside it
+local lightAt = 1 -- how far the right click has gone through the kits
 
 local function locked()
   return type(InCombatLockdown) == "function" and InCombatLockdown() and true or false
@@ -46,7 +50,7 @@ local function reveal(b)
   stateDriver(b, true)
 end
 
--- Only the left button acts (`type1`): the right click goes to the next offer.
+-- Only the left button acts (`type1`); on the minimap button the right click goes to the next kit.
 local function setEntry(b, entry)
   b.entry = entry
   local key = entry.toy or entry.item
@@ -88,7 +92,7 @@ function Offer.VioletReady()
   return owned == true and ready ~= false and B.Compat.ToyUsable(Camp.VIOLET.toy) ~= false
 end
 
--- The foot icon's offers, best first: the features the camp lacks, then the dust.
+-- The foot icons' offers, best first: the features the camp lacks, then the dust.
 function Offer.FootEntries(card)
   local out = {}
   for _, feature in ipairs(card.could) do
@@ -138,16 +142,18 @@ local function footTip(self)
   else
     S.TipLine(GameTooltip, L["Colours the fire violet."], "tipDim")
   end
-  S.TipLine(GameTooltip, L["Click: use it. Right click: the next one."], "tipDim")
+  S.TipLine(GameTooltip, L["Click: use it."], "tipDim")
   GameTooltip:Show()
 end
 
 -- -------------------------------------------------------------------------------------------------
--- The foot icon
+-- The foot icons
 -- -------------------------------------------------------------------------------------------------
 
-local function buildFoot()
-  local b = secureButton("BastiansCampfireFoot", UIParent)
+-- One foot icon ("I have a lodestone and the pouch of violet dust as
+-- options for a campfire, but only get one option here on screen": every offer shows, side by side).
+local function buildFoot(i)
+  local b = secureButton(i == 1 and "BastiansCampfireFoot" or ("BastiansCampfireFoot" .. i), UIParent)
   b:SetSize(FOOT_SIZE, FOOT_SIZE)
   b.icon:SetAllPoints(b)
   if b.icon.SetMask then
@@ -166,22 +172,22 @@ local function buildFoot()
     self.hovered = false
     GameTooltip:Hide()
   end)
-  b:HookScript("PostClick", function(self, button)
-    if button == "RightButton" then
-      footAt = footAt + 1
-      Offer.Refresh()
-      if self.hovered then
-        footTip(self)
-      end
-    else
+  b:HookScript("PostClick", function(_, button)
+    if button ~= "RightButton" then
       B:Fire("BASTIANS_CAMP_CHANGED")
     end
   end)
   return b
 end
 
+local function hideFeet(from)
+  for i = from or 1, #feet do
+    hideButton(feet[i])
+  end
+end
+
 function Offer.HideFoot()
-  hideButton(foot)
+  hideFeet(1)
 end
 
 local function refreshFoot()
@@ -193,16 +199,20 @@ local function refreshFoot()
     cx, cy = flame:GetCenter()
   end
   if not cx then
-    return hideButton(foot)
+    return hideFeet(1)
   end
-  foot = foot or buildFoot()
-  footAt = ((footAt - 1) % #entries) + 1
-  setEntry(foot, entries[footAt])
-  foot:SetFrameStrata(flame:GetFrameStrata())
-  foot:SetFrameLevel(flame:GetFrameLevel() + 10)
-  foot:ClearAllPoints()
-  foot:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx + 22, cy - 24)
-  reveal(foot)
+  local n = math.min(#entries, FOOT_MAX)
+  for i = 1, n do
+    local foot = feet[i] or buildFoot(i)
+    feet[i] = foot
+    setEntry(foot, entries[i])
+    foot:SetFrameStrata(flame:GetFrameStrata())
+    foot:SetFrameLevel(flame:GetFrameLevel() + 10)
+    foot:ClearAllPoints()
+    foot:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx + 22 + (i - 1) * (FOOT_SIZE + FOOT_GAP), cy - 24)
+    reveal(foot)
+  end
+  hideFeet(n + 1)
 end
 
 -- -------------------------------------------------------------------------------------------------
@@ -339,12 +349,17 @@ end
 -- PLAYER_REGEN_DISABLED comes just before the lockdown: the last moment to hide them by hand.
 function Offer.OnCombat()
   stopDrag(lighter)
-  hideButton(foot)
+  hideFeet(1)
   hideButton(lighter)
 end
 
+-- The first foot icon (the best offer), and all of them in their order.
 function Offer.Foot()
-  return foot
+  return feet[1]
+end
+
+function Offer.Feet()
+  return feet
 end
 
 function Offer.Light()
@@ -353,7 +368,7 @@ end
 
 function Offer.Attach(m)
   mod = m
-  footAt, lightAt = 1, 1
+  lightAt = 1
   m:RegisterEvent("PLAYER_REGEN_DISABLED", Offer.OnCombat)
   m:RegisterEvent("PLAYER_REGEN_ENABLED", function()
     ns.Watch.Read() -- what changed while auras were hidden
@@ -364,6 +379,6 @@ end
 
 function Offer.Detach()
   cancelReady()
-  hideButton(foot)
+  hideFeet(1)
   hideButton(lighter)
 end

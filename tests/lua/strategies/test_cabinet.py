@@ -314,6 +314,39 @@ def test_a_tile_is_drawn_by_what_it_holds(wow: WowRuntime):
     assert wow.eval("KIND") == "picture" and wow.eval("TILE.kind") == "picture"
     assert wow.eval("TILE.pic:IsShown()") is True and wow.eval("TILE.shade:IsShown()") is True
     assert wow.eval("TILE.paper:IsShown()") is False
+    # the picture fills the tile: its four round corners, the fade's two lower (25.11.2026); the
+    # game draws three masks on a texture at most (Forever 25.11.2026), so the drawing is two
+    # halves of two corners each and the ground a round fill
+    for half in ("top", "foot"):
+        assert wow.eval(f"TILE.pic.art.{half}:GetNumMaskTextures()") == 2
+    assert wow.eval("getmetatable(TILE.pic.ground) == Bastians.UI.Style.Shape") is True
+    assert wow.eval("TILE.pic.ground.corners") == "all"
+    assert wow.eval("TILE.shade.tex:GetNumMaskTextures()") == 2
+    # a painting's tiles take the corners they reach (the fixture world has no painting:
+    # Scenery's cut drawn by hand, two tiles side by side into the picture's pool)
+    wow.execute(
+        f"""
+        local Scenery, draw = Bastians.UI.Scenery, Bastians.UI.Scenery.DrawCut
+        Scenery.DrawCut = function(f, pool)
+          for i = 1, 2 do
+            local t = pool[i] or f:CreateTexture(nil, "BACKGROUND")
+            pool[i] = t
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * 200, 0)
+            t:SetSize(i == 1 and 200 or 149, 349)
+            t:Show()
+          end
+          return 10, 10
+        end
+        DREW = {MOD}.Picture.Draw(TILE.pic, {{ id = "p1", place = {{ 1429, 0.5, 0.5 }} }}, 349, 349)
+        Scenery.DrawCut = draw
+        """
+    )
+    assert wow.eval("DREW") == "painting"
+    for i, corners in ((1, {"TOPLEFT", "BOTTOMLEFT"}), (2, {"TOPRIGHT", "BOTTOMRIGHT"})):
+        tile = f"TILE.pic.paint[{i}]"
+        assert {wow.eval(f"{tile}.masks[{k}].corner") for k in (1, 2)} == corners
+        assert wow.eval(f"{tile}:GetNumMaskTextures()") == 2
     assert wow.eval("TILE.ti:GetText()") == "Wolf Flanks"
     assert tuple(wow.eval("TILE.ti:GetFont()"))[:2] == (wow.eval(f"{S}.BOOK_FONTS.bookDisplay"), 27)
     assert wow.eval("TILE.ti:GetWidth()") == 709 - 2 * 16  # never past the tile's edge

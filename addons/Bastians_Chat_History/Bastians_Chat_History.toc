@@ -1,0 +1,30 @@
+## Interface: 16001
+## Title: Bastian's Chat: History
+## Title-koKR: Bastian's Chat: 기록
+## Title-zhCN: Bastian's Chat: 记录
+## Title-zhTW: Bastian's Chat: 記錄
+## Title-deDE: Bastian's Chat: Verlauf
+## Title-frFR: Bastian's Chat : historique
+## Title-esES: Bastian's Chat: historial
+## Title-esMX: Bastian's Chat: historial
+## Title-ruRU: Bastian's Chat: история
+## Title-ptBR: Bastian's Chat: histórico
+## IconTexture: Interface\AddOns\Bastians_Chat_History\Icon
+## Notes: Bastian's Chat's lines across sessions: the public channels' newest ten thousand, the guild, raids and parties. Holds no logic.
+## Notes-koKR: Bastian's Chat의 세션 간 기록: 공개 채널의 최근 만 줄, 길드, 공격대와 파티. 로직은 없습니다.
+## Notes-zhCN: Bastian's Chat 跨会话的聊天记录：公共频道最新的一万行、公会、团队和小队。不含逻辑。
+## Notes-zhTW: Bastian's Chat 跨工作階段的聊天記錄：公共頻道最新的一萬行、公會、團隊和小隊。不含邏輯。
+## Notes-deDE: Die Zeilen von Bastian's Chat über Sitzungen hinweg: die neuesten zehntausend der öffentlichen Kanäle, die Gilde, Schlachtzüge und Gruppen. Enthält keine Logik.
+## Notes-frFR: Les lignes de Bastian's Chat d'une session à l'autre : les dix mille plus récentes des canaux publics, la guilde, les raids et les groupes. Sans logique.
+## Notes-esES: Las líneas de Bastian's Chat entre sesiones: las diez mil más recientes de los canales públicos, la hermandad, las bandas y los grupos. Sin lógica.
+## Notes-esMX: Las líneas de Bastian's Chat entre sesiones: las diez mil más recientes de los canales públicos, la hermandad, las bandas y los grupos. Sin lógica.
+## Notes-ruRU: Строки Bastian's Chat между сеансами: десять тысяч последних из общих каналов, гильдия, рейды и группы. Без логики.
+## Notes-ptBR: As linhas do Bastian's Chat entre sessões: as dez mil mais recentes dos canais públicos, a guilda, as raides e os grupos. Sem lógica.
+## Author: Bastian
+## Version: 2.10.0
+## X-License: GPL-3.0
+## Group: Bastians_Chat
+## Dependencies: Bastians_Chat
+## SavedVariables: BastiansChatHistoryDB
+
+History.lua

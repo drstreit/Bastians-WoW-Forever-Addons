@@ -553,6 +553,7 @@ local function ttsSpeak(line)
     key = line.key,
     title = line.title,
     ref = line.ref,
+    part = line.part, -- the page's part, for the quest window (Voice.NowPage)
     text = line.text,
     started = GetTime(),
     length = Model.ReadingTime(line.text),
@@ -628,7 +629,10 @@ function Voice.Play(line, queue)
     Voice.StopAll()
   end
   if line.tts then
-    return ttsSpeak(line) or false, "refused"
+    if ttsSpeak(line) then
+      return true
+    end
+    return false, "refused"
   end
   local Spoken = SD.Spoken()
   if not Spoken then
@@ -818,4 +822,152 @@ function Voice.Restart()
     return true
   end
   return false
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The voice on a page (quests.md "The voice on the page", QW8): the quest window plays the line
+-- of the page it shows and follows what plays, through Core's `voice` service
+-- ---------------------------------------------------------------------------------------------
+
+local PARTS = { accept = true, progress = true, complete = true, greeting = true }
+
+-- Plays the line of a page: a quest's accept, progress or complete line from Spoken Quests, else
+-- the game's voice reads `opts.text` (the page's words) where the Orbiter's setting allows it.
+-- opts = { part, queue, text }. -> true, or false and why ("noline", "missing", "refused").
+function Voice.PlayPage(ref, opts)
+  opts = opts or {}
+  local part = PARTS[opts.part] and opts.part or "accept"
+  local typ, id = B.Entity.Parse(type(ref) == "string" and ref or "")
+  if typ == "quest" and type(id) == "number" and part ~= "greeting" then
+    local line = part == "accept" and Voice.Line(ref) or nil
+    if line and not (line.tts and opts.text) then
+      return Voice.Play(line, opts.queue)
+    end
+    -- Spoken Quests' sound of the part; for an offer too where the quest's own line is unknown
+    -- here (the quiet talk without quest data, ADR 0092)
+    if SD.Spoken() then
+      local sound = SD.QuestSound(id, entityName(ref), part)
+      if sound then
+        if not opts.queue then
+          Voice.StopAll()
+        end
+        sound.stopCallback = stopped
+        sound.line = sound.key
+        if SD.PlayQuestSound(sound) then
+          ttsChanged()
+          return true
+        end
+      end
+    end
+  end
+  if type(opts.text) == "string" and opts.text ~= "" and Voice.TtsOn() then
+    return Voice.Play({
+      kind = typ or "text",
+      tts = true,
+      key = "t:" .. tostring(ref) .. ":" .. part,
+      title = ref and entityName(ref) or nil,
+      ref = ref,
+      part = part,
+      text = opts.text,
+    }, opts.queue)
+  end
+  return false, (SD.Spoken() or Voice.TtsOn()) and "noline" or "missing"
+end
+
+-- What plays, for a host that shows it (the service's Now): { ref, part, progress (0..1 or nil),
+-- elapsed, length (seconds or nil), word (the index of the word being spoken where the line has
+-- word timings, else nil), paused, speaking, tts, title } or nil while nothing plays.
+function Voice.NowPage()
+  local now = Voice.Now()
+  if not now then
+    return nil
+  end
+  local clip = now.clip or {}
+  local ref = clip.ref or (clip.questID and ("quest:" .. clip.questID)) or nil
+  local part = clip.part or (clip.questID and SD.QuestPart(clip.event)) or nil
+  if now.tts and tts then
+    ref, part = tts.ref, tts.part
+  end
+  local Spoken = not now.tts and SD.Spoken() or nil
+  local caption = Spoken and Spoken.GetCaption and Spoken:GetCaption() or nil
+  local length = clip.length
+  return {
+    ref = ref,
+    part = part,
+    progress = now.progress,
+    length = length,
+    elapsed = now.progress and length and now.progress * length or nil,
+    word = caption and caption.timed and caption.speaking and caption.activeWord or nil,
+    paused = now.paused,
+    speaking = now.speaking,
+    tts = now.tts or false,
+    title = now.title,
+  }
+end
+
+-- The page's paragraphs marked as the line is read (quests.md "Read along"): the word being
+-- spoken and its neighbour wrapped in `mark`, the text after them in `after` (text codes of the
+-- host's theme). Spoken's own matching (Spoken:WordMarks) finds the line in the page's text.
+-- -> the paragraphs to show, or nil when nothing reads along: no clip, no word timings, the
+-- game's voice, or a page the clip is not on.
+local along -- the alignment of the clip that plays to the paragraphs asked about
+function Voice.ReadAlong(paragraphs, mark, after)
+  local Spoken = SD.Spoken()
+  if not (Spoken and Spoken.GetCaption and Spoken.WordMarks and Spoken.SplitCaption) then
+    return nil
+  end
+  local caption = Spoken:GetCaption()
+  if not (caption and caption.timed and caption.speaking and caption.words) then
+    return nil
+  end
+  local Marks = Spoken:WordMarks()
+  local key = table.concat(paragraphs or {}, "\n")
+  if not along or along.clip ~= caption.clip or along.key ~= key then
+    local paras = {}
+    for i, text in ipairs(paragraphs or {}) do
+      local words = Spoken:SplitCaption(text) or {}
+      if Marks.MarkLinks then
+        Marks.MarkLinks(text, words)
+      end
+      paras[i] = { text = text, words = words }
+    end
+    local map, span = Marks.Align(caption.words, paras)
+    along = { clip = caption.clip, key = key, map = map, span = span, paras = paras }
+  end
+  if not along.map then
+    return nil
+  end
+  local lit, beside = Marks.Pick(along.map, caption.activeWord)
+  local at = lit and along.map[lit]
+  if not at then
+    return nil
+  end
+  local out = {}
+  for p, para in ipairs(along.paras) do
+    local text = para.text
+    if p == at.p then
+      local spans = {}
+      for _, i in ipairs({ lit, beside }) do
+        local m = along.map[i]
+        local w = m and m.p == p and para.words[m.w] or nil
+        if w then
+          spans[#spans + 1] = { first = w.first, last = w.last }
+        end
+      end
+      table.sort(spans, function(a, b)
+        return a.first < b.first
+      end)
+      local last = spans[#spans] and spans[#spans].last
+      if last then
+        text = Marks.Wrap(string.sub(text, 1, last), spans, mark)
+          .. after
+          .. string.sub(text, last + 1)
+          .. "|r"
+      end
+    elseif p > at.p then
+      text = after .. text .. "|r"
+    end
+    out[p] = text
+  end
+  return out
 end

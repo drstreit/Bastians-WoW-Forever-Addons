@@ -325,6 +325,7 @@ local function build(id)
     db = s.windows[id],
     escape = false, -- Escape must not close the chat
     strata = "LOW", -- with the chat window, under every other
+    dodge = false, -- and it stays when a game panel opens, as the chat window (View.lua)
     onResize = function()
       Places.Fill(id)
     end,

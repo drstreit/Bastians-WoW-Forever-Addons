@@ -398,11 +398,50 @@ function Module:Disable(reason)
   return true
 end
 
+-- Bastians:Inherit(name, key, value): a setting another part of the suite carried before passes to
+-- module `name` (quests.md QW10: the Orbiter's old conversation switch becomes the quest
+-- window's), only while that module has no saved choice of its own for `key` in this profile. A
+-- module that is not attached yet takes it when it is. -> true when applied now.
+local inherited = {} -- module name -> { key = value } waiting for the module's saved variables
+
+local function inherit(mod, key, value)
+  local p = mod.db and mod.db.profile
+  if not p or rawget(p, key) ~= nil then
+    return false
+  end
+  p[key] = value
+  if key == "enabled" and mod.state ~= "registered" then
+    if value then
+      mod:Enable() -- with its parent off it waits: the saved switch turns it on with the parent
+    else
+      mod:Disable()
+    end
+  end
+  return true
+end
+
+function B:Inherit(name, key, value)
+  if type(name) ~= "string" or type(key) ~= "string" then
+    return false
+  end
+  local mod = ns.modules[name]
+  if mod and mod.db then
+    return inherit(mod, key, value)
+  end
+  inherited[name] = inherited[name] or {}
+  inherited[name][key] = value
+  return false
+end
+
 function ns.initializeModule(mod)
   if mod.state ~= "registered" then
     return
   end
   ns.DB.Attach(mod)
+  for key, value in pairs(inherited[mod.name] or {}) do
+    inherit(mod, key, value)
+  end
+  inherited[mod.name] = nil
   mod.state = "initialized"
   if mod.OnInitialize then
     ns.safecall(mod, mod.OnInitialize, mod)

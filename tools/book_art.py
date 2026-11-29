@@ -258,6 +258,28 @@ def game_size(width: int) -> tuple[int, int]:
     return LARGE_SIZE if width >= LARGE_SIZE[0] else GAME_SIZE
 
 
+def texture_size_of(path: Path) -> tuple[int, int]:
+    """The size `game_texture` gives the picture at `path`, from its header alone (nothing
+    decoded): WHOLE's own, else `game_size` of its 2:1 cut's width."""
+    from PIL import Image
+
+    if path.stem in WHOLE:
+        return WHOLE[path.stem]
+    with Image.open(path) as im:
+        w, h = im.size
+    w, h = w - 2 * round(w * TRIM), h - 2 * round(h * TRIM)
+    return game_size(2 * h if w >= 2 * h else w)
+
+
+def blp_size(path: Path) -> tuple[int, int] | None:
+    """Width and height from a BLP2 header; None for anything else."""
+    with path.open("rb") as fh:
+        head = fh.read(20)
+    if len(head) < 20 or head[:4] != b"BLP2":
+        return None
+    return struct.unpack_from("<II", head, 12)
+
+
 def game_texture(path: Path) -> bytes:
     """The game's texture: BLP2 at `game_size` (WHOLE: its own size, uncut), DXT1 with mipmaps."""
     from PIL import Image
@@ -289,8 +311,12 @@ def install(
                 old.unlink()
     for pid, src in found.items():
         dst = target / f"{pid}.blp"
-        if dst.is_file() and dst.stat().st_mtime >= src.stat().st_mtime:
-            continue  # made from this picture already
+        # made from this picture already, at the size today's rule gives it: a texture of an
+        # older rule is made again (24.11.2026: the release's build kept the front pictures at
+        # 512 x 256 from 30.10., although the rule is 1,024 x 512 since 16.11.; CLAUDE.md §12)
+        fresh = dst.is_file() and dst.stat().st_mtime >= src.stat().st_mtime
+        if fresh and blp_size(dst) == texture_size_of(src):
+            continue
         dst.parent.mkdir(parents=True, exist_ok=True)
         tmp = dst.with_suffix(".tmp")
         tmp.write_bytes(game_texture(src))

@@ -725,13 +725,15 @@ local SUMMARY = {
     if r.flags == "elite" then
       parts[#parts + 1] = L["elite"]
     end
-    -- a trainer says what it trains: its subname, and how many it
-    -- teaches where the pack lists them (Forever; the retail sources carry no trainer lists)
+    -- a trainer says what it trains: its subname, and ~~how many it
+    -- teaches~~ the profession it teaches ("teaches 66" should be the
+    -- word): "Artisan Tailor, teaches Tailoring" for one with a trainer list
     local trade = Data.Poi and Data.Poi.ServiceWords(r)
     if trade then
       parts[#parts + 1] = trade
-      if type(r.trainer) == "table" and #r.trainer > 0 then
-        parts[#parts + 1] = string.format(L["teaches %d"], #r.trainer)
+      local profession = type(r.trainer) == "table" and #r.trainer > 0 and Data.Poi.TrainerTrade(r.subname)
+      if profession then
+        parts[#parts + 1] = string.format(L["teaches %s"], L[profession])
       end
     end
     local zone = zoneName(r.zone)
@@ -1004,7 +1006,15 @@ local CHAPTERS = {
     { id = "map" },
     { id = "bosses", tab = true },
     { id = "quests", tab = true },
-    { id = "attunement", tab = true, always = true, empty = L["No attunement needed."] },
+    -- `label`: its name while no section is there to give it one; without it a dungeon with no
+    -- attunement read "nil" on its tab (the mock's picture of a raid's page, 26.11.2026)
+    {
+      id = "attunement",
+      tab = true,
+      always = true,
+      empty = L["No attunement needed."],
+      label = L["Attunement"],
+    },
     { id = "loot", tab = true },
     { id = "runs" }, -- Alts' "Your runs" (A2.5)
     {
@@ -1738,6 +1748,13 @@ local function hasService(r)
   return false
 end
 
+-- A dungeon's raid status for another app (Quests' attunement chips, data.md "Raid status" RS4):
+-- Data.RaidState of the record's `status` on the realm's day, or nil.
+function service:RaidState(dungeonID)
+  local r = record("dungeon", tonumber(dungeonID))
+  return r and Data.RaidState(r.status, Data.Today()) or nil
+end
+
 -- A monster (the zone's Monsters, the Browser's Mobs list, the Map's monster areas; owner, retail
 -- 31.10.2026): an NPC without a service and without a faction it belongs to.
 function service:IsMonster(r)
@@ -1798,6 +1815,70 @@ local function firstKind(flags, order)
   return nil
 end
 
+-- The raid status of a dungeon record (data.md "Raid status" RS3): `status` = { state, opens } from
+-- ForeverDB's API, `today` the day as YYYY-MM-DD (nil when unknown). -> a table: the stat tile's
+-- `label`, `value` (its figure) and `note`; the tooltip's `title` (the whole words) and `text`;
+-- the list tile's `short` (nil for open: "in 4 levels" keeps its place); the `state` and the words
+-- of a chip after an attunement list's name (`chip`, RS4). nil without a state this
+-- suite knows: no field means unknown and shows nothing. A pack never says open before the data
+-- does: on or after the date the tile says "Announced". The figure stays short (the date without
+-- its year): a tile of a card at its least width has about 47 units for it, "Opens 9 Dec 2026"
+-- needs 119 (measured in the mock with the fonts' metrics, 26.11.2026).
+function Data.RaidState(status, today)
+  if type(status) ~= "table" then
+    return nil
+  end
+  if status.state == "open" then
+    return {
+      state = "open",
+      label = L["Status"],
+      value = L["Open"],
+      title = L["Open"],
+      text = L["Open in WoW Forever."],
+      chip = L["open"],
+    }
+  elseif status.state == "announced" then
+    local long, short = B.FormatDay(status.opens), B.FormatDay(status.opens, true)
+    if not long then
+      return nil -- announced without a day we can read: nothing to say
+    end
+    local s = {
+      state = "announced",
+      value = short,
+      note = string.sub(status.opens, 1, 4), -- the year
+      text = string.format(L["Blizzard announced it for WoW Forever, opening on %s."], long),
+    }
+    if today and today < status.opens then
+      s.label, s.title, s.short =
+        L["Opens"], string.format(L["Opens %s"], long), string.format(L["opens %s"], short)
+    else
+      s.label, s.title = L["Announced"], string.format(L["Announced for %s"], long)
+      s.short = string.format(L["announced for %s"], short)
+    end
+    s.chip = s.short
+    return s
+  elseif status.state == "files" then
+    return {
+      state = "files",
+      label = L["Announced"],
+      value = L["No##announced"],
+      title = L["Not announced"],
+      text = L["In the game files, but Blizzard has not announced it for WoW Forever."],
+      short = L["not announced"],
+      chip = L["not announced"],
+    }
+  end
+  return nil
+end
+
+-- The day by the realm's clock as YYYY-MM-DD (UTC), what RaidState compares with.
+function Data.Today()
+  return date("!%Y-%m-%d", B.Compat.ServerTime())
+end
+
+-- The tooltip's credit wherever ForeverDB's API data shows (its terms: a visible link)
+Data.FDB_CREDIT = L["Data from ForeverDB.net (https://foreverdb.net)"]
+
 local TILE = {
   npc = function(r)
     local flags = flagsOf(r)
@@ -1849,13 +1930,17 @@ local TILE = {
   dungeon = function(r)
     local bosses = type(r.bosses) == "table" and #r.bosses or 0
     local badge = levelBadge(r.levelLo, r.levelHi)
-    if badge then
+    -- "opens 9 Dec" or "not announced" in the note's place (RS3); the countdown would win there
+    local raid = Data.RaidState(r.status, Data.Today())
+    local note = raid and raid.short
+    if badge and not note then
       badge.countdown = true -- the tile says "in 4 levels" while the band is ahead (A2.2)
     end
     return {
       line = joined(zoneName(r.zone), bosses > 0 and string.format(L["%d bosses"], bosses) or nil),
       badge = badge,
       mark = r.kind == "raid" and { text = L["Raid"] } or nil,
+      note = note,
     }
   end,
 }
@@ -2480,6 +2565,7 @@ local function registerSections(self)
     types = { "dungeon" },
     order = 10,
     block = { stats = true },
+    cache = false, -- the raid status turns from "Opens" to "Announced for" with the day (RS3)
     build = function(ref)
       local _, id = B.Entity.Parse(ref)
       local r = record("dungeon", tonumber(id))
@@ -2493,6 +2579,19 @@ local function registerSections(self)
       rows[#rows + 1] = { text = L["Players"], value = r.size }
       local floors = type(r.floors) == "table" and #r.floors or nil
       rows[#rows + 1] = { text = L["Floors"], value = floors }
+      -- the raid status (data.md "Raid status" RS3): a fifth tile where the record says one
+      local raid = Data.RaidState(r.status, Data.Today())
+      if raid then
+        rows[#rows + 1] = {
+          text = raid.label,
+          value = raid.value,
+          note = raid.note,
+          raid = true, -- the status tile (tests and the reader of the rows tell it by this)
+          tip = function()
+            return raid.title, raid.text .. "\n" .. Data.FDB_CREDIT
+          end,
+        }
+      end
       return rows
     end,
   })

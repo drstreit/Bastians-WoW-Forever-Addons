@@ -69,6 +69,18 @@ def boot(app: WowRuntime, width: int, inside: bool = False) -> None:
     app.execute(HOST % (width + 14, INSIDE if inside else "", width))
 
 
+def shown_stat_tiles(app: WowRuntime) -> list[str]:
+    """The labels of stat tiles a shown block frame still shows (ADR 0058)."""
+    return list(
+        app.eval(
+            "(function() local out = {} for _, bf in ipairs(dossier.blockPool) do "
+            "if bf:IsShown() then for _, t in ipairs(bf.statPool or {}) do "
+            "if t:IsShown() then out[#out + 1] = t.label:GetText() end end end end "
+            "return out end)()"
+        ).values()
+    )
+
+
 def cards(app: WowRuntime) -> list[dict]:
     """The shown cards: title, count, the words of "All N", place and width."""
     out = []
@@ -350,6 +362,9 @@ def test_a_tabbed_sheet_reads_one_chapter_at_a_time_and_facts_as_tiles(app: WowR
         app.eval("dossier.tabPool[2].spec.primary") is True
         and app.eval("dossier.tabPool[1].spec.primary") is None
     )
+    # the overview's tiles go with it (Forever 28.11.2026: a character's Level, Money and Last
+    # seen stood over its Equipment and Mail cards; the card reused the facts' frame)
+    assert shown_stat_tiles(app) == []
     # the attunement tab: nothing to show, so it says so
     app.execute("dossier:SetTab('attune')")
     app.run_frames(2)
@@ -357,10 +372,48 @@ def test_a_tabbed_sheet_reads_one_chapter_at_a_time_and_facts_as_tiles(app: WowR
     assert len(cards) == 1 and cards[0].chapter.id == "attune"
     texts = [strip(r.text) for r in app.eval("dossier.blockPool[1].tree.flat").values()]
     assert texts == ["No attunement needed."]
+    assert shown_stat_tiles(app) == []
     # another subject opens on its overview again
     app.execute("dossier:SetSubject('npc:449')")
     app.run_frames(2)
     assert app.eval("dossier.tabId") == "overview"
+    assert app.errors == []
+
+
+FACTS_ONLY = """
+local m = Bastians:GetModule("TestApp")
+Bastians:RegisterEntityType(m, { type = "npc", priority = 100, name = function() return "Hogger" end,
+  chapters = { { id = "wanted", title = "Wanted by quests", tab = true } } })
+Bastians:RegisterDetailSection(m, { id = "t.facts", title = "Overview", types = { "npc" }, order = 5,
+  chapter = "facts", block = { stats = true },
+  build = function() return { { text = "Level", value = 11, valueKind = "number" },
+    { text = "Last in: Elwynn Forest" } } end })
+Bastians:RegisterDetailSection(m, { id = "t.todo", title = "To do", types = { "npc" }, order = 20,
+  chapter = "wanted", build = function() return { { text = "Quest 1" } } end })
+"""
+
+
+def test_facts_alone_on_a_tab_stand_under_the_tab_row(app: WowRuntime):
+    """Forever 25.11.2026, a character's sheet: its Overview tab holds the facts alone, no card.
+    In one column they were laid at the head's foot, and their title "OVERVIEW" stood on the
+    tab row; they belong under it."""
+    app.execute(FACTS_ONLY)
+    app.execute(HOST % (500 + 14, "", 500))  # one column: the facts follow the cards
+    app.run_frames(2)
+    assert app.eval("dossier.tabId") == "overview" and app.eval("#dossier.cards") == 0
+    tab = app.eval("dossier.tabPool[1]")
+    _, _, _, _, tab_y = tab.GetPoint(tab, 1)
+    tab_foot = -tab_y + tab.GetHeight(tab)
+    facts = app.eval("dossier.blockPool[1]")
+    assert facts.IsShown(facts) and facts.block.id == "t.facts"
+    _, _, _, _, facts_y = facts.GetPoint(facts, 1)
+    assert -facts_y >= tab_foot, (-facts_y, tab_foot)
+    # the other tab still starts its card under the row
+    app.execute("dossier:SetTab('wanted')")
+    app.run_frames(2)
+    assert [c["title"] for c in cards(app)] == ["Wanted by quests"]
+    assert cards(app)[0]["y"] >= tab_foot
+    assert shown_stat_tiles(app) == []
     assert app.errors == []
 
 

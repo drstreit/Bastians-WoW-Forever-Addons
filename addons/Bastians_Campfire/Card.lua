@@ -264,7 +264,7 @@ local function hide()
   end
 end
 
--- Draws the flame from the watch, or hides it; then the foot icon and the minimap button follow.
+-- Draws the flame from the watch, or hides it; then the foot icons and the minimap button follow.
 function Card.Refresh()
   local card = (mod and mod:IsEnabled() and mod.db.profile.card) and ns.Watch.Card() or nil
   if not card then

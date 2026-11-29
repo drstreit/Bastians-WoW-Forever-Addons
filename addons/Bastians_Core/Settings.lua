@@ -356,7 +356,6 @@ B.APPS = {
     },
     links = {
       Browser = L["The never-sell and restock lists on an item's page"],
-      Voice = L["The conversation without windows uses its quest helpers"],
     },
   },
   {
@@ -365,20 +364,24 @@ B.APPS = {
     feed = "Orbiter",
     module = "Voice",
     slash = "/bv",
-    about = L["The Orbiter: Spoken's narration on every quest, zone, boss and book around you, and quest conversations without windows."], -- luacheck: ignore 631 (a locale key stays one literal)
+    about = L["The Orbiter: Spoken's narration on every quest, zone, boss and book around you."],
     does = {
-      L["A round panel of what can be heard around you: the zone, the dungeon, quest givers and their quests, bosses, books"], -- luacheck: ignore 631 (a locale key stays one literal)
+      L["A round panel of what can be heard around you: the zone, the dungeon, bosses, books"],
       L["Play on every such thing, in the Orbiter and on every row of the suite"],
-      L["Quest conversations without the game's windows (off until you switch it on)"],
       L["Spoken's voice where it has a line, the game's voice for quest texts otherwise"],
     },
-    keys = { "BASTIANS_VOICE_ORBIT", "BASTIANS_VOICE_PLAY", "BASTIANS_VOICE_STOP", "BASTIANS_VOICE_HEARD" },
+    keys = {
+      "BASTIANS_VOICE_ORBIT",
+      "BASTIANS_VOICE_PLAY",
+      "BASTIANS_VOICE_STOP",
+      "BASTIANS_VOICE_HEARD",
+      "BASTIANS_VOICE_YES", -- the quiet talk (ADR 0092)
+      "BASTIANS_VOICE_NOTNOW",
+    },
     links = {
-      Quests = L["The quests it lists"],
       Browser = L["Open in Browser"],
       Map = L["Show on map"],
       Route = L["Go there"],
-      Helpers = L["Accept and hand in"],
     },
   },
   {
@@ -859,14 +862,15 @@ ns.core = B:NewModule("Core", {
   addon = ns.ADDON,
   title = L["General"],
   apiVersion = 1,
-  -- one key clears the screen (plan-round4 F1): the page lists what hides, built when shown
+  -- ~~one key clears the screen (plan-round4 F1): the page lists what hides, built when shown~~
+  -- the page "Setups" (ADR 0093) holds every way of playing; No UI's rows are the key's ticks
   pages = {
     {
-      id = "screen",
-      title = L["Hidden by the key"],
-      icon = "hide", -- the hub's pictogram (02.11.2026)
+      id = "setups",
+      title = L["Setups"],
+      icon = "way_wanderer", -- the compass of the setups' signs
       build = function()
-        return B.UI.Screen.Options()
+        return B.UI.Setups.PageOptions()
       end,
     },
   },
@@ -1503,6 +1507,15 @@ local function widgetFor(canvas, option, mod)
       ns.safecall(mod, option.func, mod)
     end)
     return w
+  elseif kind == "widget" then
+    -- a page that draws itself (the setups' page, ADR 0093): `make(canvas)` returns its frame
+    local ok, w = ns.safecall(mod, function()
+      return option.make(canvas)
+    end)
+    if ok and w then
+      return w
+    end
+    return Wd.Note(canvas, L["This page could not be drawn; /bastians log has the error."], S.C.warn)
   elseif kind == "note" then
     local text = option.text
     if type(text) == "function" then
@@ -1554,6 +1567,7 @@ end
 local function minimapRow(canvas, mod)
   local mm = Wd.Checkbox(canvas, L["Its own minimap button"], function(on)
     B.UI.Launcher.SetAppButton(mod.name, on)
+    B.UI.Setups.Note("buttons", mod.name, on) -- sticks to the setup the character is in
   end)
   mm:SetChecked(not B.UI.Launcher.AppSettings(mod.name).hide)
   carded(mm)
@@ -1569,6 +1583,7 @@ local function switchRow(canvas, mod, label, rerender)
       mod:Disable()
     end
     Settings_.PlayCustom()
+    B.UI.Setups.Note("apps", mod.name, on and "on" or "off") -- sticks to the setup (ADR 0093)
     rerender()
   end)
   switch:SetChecked(mod:IsSwitchOn())
@@ -1602,7 +1617,7 @@ end
 -- slash command, What it does, the switch and its buttons, Keys, its options, Works with.
 -- ---------------------------------------------------------------------------------------------
 
-Settings_.CORE_KEYS = { "BASTIANS_OMNIBOX", "BASTIANS_HUB", "BASTIANS_CLEAR_SCREEN" }
+Settings_.CORE_KEYS = { "BASTIANS_OMNIBOX", "BASTIANS_HUB", "BASTIANS_CLEAR_SCREEN", "BASTIANS_SETUP" }
 
 -- A key binding's words and its key: the name the Bindings.xml global gives, the key the game has
 -- (nil when none is set, or the client cannot tell).
@@ -1866,7 +1881,7 @@ Settings_.PLAY_PRESETS = {
   {
     id = "wanderer",
     name = L["The Wanderer"],
-    about = L["Explore this new world on your own, guided only by the voices of the land: the Orbiter, the chat, the map with a quiet minimap, your gestures. No quest log, no browser, no routes; one key clears the screen."], -- luacheck: ignore 631 (a locale key stays one literal)
+    about = L["Explore this new world on your own, guided only by the voices of the land: the Orbiter, the chat, the map with a quiet minimap, your gestures. No quest log, no browser, no routes: quests by a nod; one key clears the screen."], -- luacheck: ignore 631 (a locale key stays one literal)
     -- "orbiter, chat, maps, minimap with a preset that does not show
     -- anything, especially no quests ... hide everything else, outside the spell bars"
     apps = appsOn({
@@ -1883,10 +1898,11 @@ Settings_.PLAY_PRESETS = {
     buttons = { Map = true, Voice = true, Chat = true, Gestures = true },
     settings = {
       Map = { minimapPins = false },
-      ["Voice.Talk"] = { enabled = true },
       -- the campfire's warmth, its ring and the beacon; the planner is the Scholar's (S5 presets)
       Campfire = { card = true, ring = true, beacon = true, planner = false },
       Core = { wordsReminder = "voice", wordsStep = "voice", wordsArrival = "voice", wordsNotice = "text" },
+      -- quests by a nod, without a window (ADR 0092): Quests stays off for the Wanderer
+      ["Voice.Quiet"] = { enabled = true },
     },
     screen = screenAll(true, "screenBars"),
   },
@@ -1898,9 +1914,9 @@ Settings_.PLAY_PRESETS = {
     buttons = appsOn({ Chat = true, Gestures = true, Library = true }),
     settings = {
       Map = { minimapPins = true },
-      ["Voice.Talk"] = { enabled = false },
       Core = { wordsReminder = "text", wordsStep = "text", wordsArrival = "text", wordsNotice = "text" },
       Campfire = { card = true, ring = false, beacon = true, planner = true }, -- a Scholar sits too
+      ["Voice.Quiet"] = { enabled = false }, -- the quest window is Quests' (ADR 0092)
     },
     screen = screenAll(false),
   },
@@ -1912,8 +1928,8 @@ Settings_.PLAY_PRESETS = {
     buttons = appsOn({ Library = true }),
     settings = {
       Map = { minimapPins = true },
-      ["Voice.Talk"] = { enabled = false },
       Campfire = { card = true, ring = true, beacon = true, planner = true },
+      ["Voice.Quiet"] = { enabled = false },
     },
     screen = screenAll(false),
   },
@@ -1929,7 +1945,13 @@ function Settings_.PlayPreset(id)
 end
 
 -- The chosen play preset's id, "custom" after a switch was changed by hand, nil before any choice.
+-- Since setups (ADR 0093): the answer of the character's setup (an original unchanged: its id;
+-- another or a changed one: "custom"; No UI: the setup under it), the profile's before any.
 function Settings_.PlayId()
+  local answer = B.UI.Setups and B.UI.Setups.Current() and B.UI.Setups.PlayAnswer()
+  if answer ~= nil then
+    return answer
+  end
   return ns.core.db.profile.play
 end
 
@@ -1989,6 +2011,9 @@ function Settings_.ApplyPlay(id)
     p[key] = value
   end
   p.play = id
+  if B.UI.Setups then
+    B.UI.Setups.Adopt(id) -- the character is in that setup, as the original has it (ADR 0093)
+  end
   B:Fire("BASTIANS_PLAY_CHANGED", id)
   return true
 end

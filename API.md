@@ -75,6 +75,7 @@ arrives after `PLAYER_LOGIN`: until then, and whenever an app is missing, the an
 | `ItemSets()` | `{ { id, label, kind } }` by `id`: the item sets the suite gives bag addons (`kind` `"category"`, `"junk"` or `"mark"`); an empty table when none is registered | Core (sets from the apps) |
 | `ItemSet(id)` | `{ itemID, ... }` sorted: the items of that set now; `nil` for an unknown `id` | Core |
 | `Play()` | the play preset: `"wanderer"`, `"scholar"`, `"everything"` or `"custom"`; what the player chose at the first start or on the Suite page, so your addon can follow the Wanderer (nearly no UI) or the Scholar | Core |
+| `Setup()` | `{ id, name, origin }` of the character's setup, the way of playing the player switched to with the setups' key, button or page: `origin` is `"wanderer"`, `"scholar"`, `"everything"`, `"noui"` (nothing on the screen but the action bars) or `nil` for a setup of the player's own; `nil` before any choice. `Play()` keeps its four answers | Core |
 | `Open(name)` | `true` when the app `name` (as `Apps()` names it) opened its window, or its settings page when it has no window; `false` in combat; `nil` for an unknown or switched-off app | Core |
 | `RegisterCallback(target, event, fn)` | calls `fn(event, ...)` on each `event` of `EVENTS`. With a method name instead of `fn`, it calls `target[method](target, event, ...)`. One registration per `target` and `event` (CallbackHandler-1.0) | Core |
 | `UnregisterCallback(target, event)` | ends that registration | Core |

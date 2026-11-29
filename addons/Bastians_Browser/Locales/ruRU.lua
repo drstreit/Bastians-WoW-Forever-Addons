@@ -1,6 +1,9 @@
 -- Russian strings of Bastians_Browser (ruRU). Keys are the English texts (Locale.lua); loaded after the German file.
 local _, ns = ...
 ns.L:Register("ruRU", {
+  -- Browser.lua: the raids announced but not in the game (data.md "Raid status" RS5, 26.11.2026)
+  ["Announced, not in the game yet"] = "Объявлены, ещё не в игре",
+  ["Data from ForeverDB.net (https://foreverdb.net)"] = "Данные ForeverDB.net (https://foreverdb.net)",
   -- bookmarks, history, search
   ["Bookmarked"] = "В закладках",
   ["Bookmark"] = "Закладка",

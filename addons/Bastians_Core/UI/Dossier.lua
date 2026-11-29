@@ -464,6 +464,19 @@ end
 --         every other dossier is a sheet, ADR 0054),
 --         host (handed to a section's own `onRender(rows, host)` and `onHide(host)`, C4) }
 Dossier.MARGIN = 8
+-- A page on paper (core.md "Paper", 25.11.2026): Core's sheet in the frame the host placed, 8
+-- under its top and 11 from the host's sides and its foot (the frame stands MARGIN from the host's
+-- left and 14 from its right, the scroll bar's room), and the page's scroll inside the sheet, so
+-- its words stand 14 and 16 from the paper's edges (the band's and the blocks' PAD counted) and
+-- the scroll bar lies inside the paper's right margin.
+Dossier.SHEET = {
+  left = S.PAPER.side - Dossier.MARGIN, -- the sheet from the frame's left
+  right = 14 - S.PAPER.side, -- beyond the frame's right
+  inLeft = S.PAPER.padSide - PAD, -- the scroll inside the sheet
+  inTop = S.PAPER.padTop - PAD,
+  inRight = 14, -- the scroll bar (4 after the scroll, 4 wide) and the words' margin
+  inFoot = 8,
+}
 
 local function create(parent, opts, palette)
   local self = setmetatable({
@@ -490,9 +503,13 @@ local function create(parent, opts, palette)
   frame:SetPoint("TOPLEFT", Dossier.MARGIN, 0)
   frame:SetPoint("BOTTOMRIGHT", -14, 0)
   self.frame = frame
-  self:LayPaper()
+  -- the sheet lies under the page: at the frame's own level, the scroll and its bar above it
+  local sheet = CreateFrame("Frame", nil, frame)
+  sheet:SetFrameLevel(frame:GetFrameLevel())
+  sheet:SetPoint("TOPLEFT", frame, "TOPLEFT", Dossier.SHEET.left, -S.PAPER.top)
+  sheet:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", Dossier.SHEET.right, S.PAPER.foot)
+  self.paperSheet = sheet -- self.sheet is an app's own page over the dossier
   local scroll = CreateFrame("ScrollFrame", nil, frame)
-  scroll:SetAllPoints(frame)
   local content = CreateFrame("Frame", nil, scroll)
   content:SetSize(1, 1)
   scroll:SetScrollChild(content)
@@ -500,6 +517,7 @@ local function create(parent, opts, palette)
   self.bar = S.scrollbar(scroll, frame, function()
     self:PlaceLeft() -- the figure and the facts stay while the reading scrolls
   end)
+  self:LayPaper()
   scroll:SetScript("OnSizeChanged", function()
     if self.data then
       self:Layout()
@@ -584,12 +602,13 @@ local function create(parent, opts, palette)
   return self
 end
 
--- The palette a sheet draws in (ADR 0054): the Parchment theme's on paper (the skin's
--- `sheetParchment`, on by default), nil for the look's own colours and for the Here column. The
--- fonts are the ones the player chose in the options, on paper too.
+-- The palette a sheet draws in (ADR 0054): the paper's (S.PaperPalette: the Paper theme's inks, the
+-- filled plate in the book's gold; the skin's `sheetParchment`, on by default), nil for the look's
+-- own colours and for the Here column. The fonts are the ones the player chose in the options, on
+-- paper too.
 local function sheetPalette(opts)
   if not opts.here and S.Skin("sheetParchment") ~= false then
-    return S.Palette("parchment")
+    return S.PaperPalette()
   end
   return nil
 end
@@ -600,22 +619,21 @@ function B.UI.Dossier(parent, opts)
   return S.WithPalette(palette, create, parent, opts, palette)
 end
 
--- The page of a sheet on parchment (ADR 0054): the paper to the host's edges and every widget
--- below in the paper's palette; in the look's colours no paper and the theme.
+-- The page of a sheet on paper (ADR 0054; core.md "Paper", 25.11.2026): Core's sheet under it and
+-- every widget below in the paper's palette, the scroll inside the sheet (Dossier.SHEET); in the
+-- look's colours no sheet, the theme, and the scroll the frame's. ~~The parchment texture to the
+-- host's edges~~ until 25.11.2026.
 function Dossier:LayPaper()
-  local frame = self.frame
+  local frame, sheet, scroll, IN = self.frame, self.paperSheet, self.scroll, Dossier.SHEET
   frame.palette = self.palette
-  if self.palette and not self.paper then
-    local paper = frame:CreateTexture(nil, "BACKGROUND")
-    paper:SetTexture(S.PARCHMENT, "REPEAT", "REPEAT")
-    paper:SetHorizTile(true)
-    paper:SetVertTile(true)
-    paper:SetPoint("TOPLEFT", frame, "TOPLEFT", -Dossier.MARGIN, 0)
-    paper:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 14, 0)
-    self.paper = paper
-  end
-  if self.paper then
-    self.paper:SetShown(self.palette ~= nil)
+  scroll:ClearAllPoints()
+  if self.palette then
+    S.paper(sheet)
+    scroll:SetPoint("TOPLEFT", sheet, "TOPLEFT", IN.inLeft, -IN.inTop)
+    scroll:SetPoint("BOTTOMRIGHT", sheet, "BOTTOMRIGHT", -IN.inRight, IN.inFoot)
+  else
+    S.paper(sheet, false)
+    scroll:SetAllPoints(frame)
   end
 end
 
@@ -657,7 +675,8 @@ end
 function Dossier:Width()
   local w = self.scroll:GetWidth()
   if not w or w <= 0 then
-    w = (self.parent:GetWidth() or 400) - 14
+    local IN = Dossier.SHEET -- on paper the scroll stands inside the sheet
+    w = (self.parent:GetWidth() or 400) - 14 - (self.palette and IN.inLeft + IN.inRight or 0)
   end
   return w
 end
@@ -1471,6 +1490,14 @@ end
 -- The blocks
 -- ---------------------------------------------------------------------------------------------
 
+-- A pooled block frame drawing anything but facts: the stat tiles it drew for them go (Forever
+-- 28.11.2026: a character's Level, Money and Last seen stood over its Equipment and Mail cards).
+local function hideStats(bf)
+  for _, t in ipairs(bf.statPool or {}) do
+    t:Hide()
+  end
+end
+
 local function blockFrame(self, n)
   local bf = self.blockPool[n]
   if bf then
@@ -1726,10 +1753,8 @@ function Dossier:PutBlock(i, block, x, y, w, h, bare)
     local tiles, rest = Util.statRows(block)
     statH = self:PutStats(bf, tiles, w, head + 2)
     rows = rest
-  elseif bf.statPool then
-    for _, t in ipairs(bf.statPool) do
-      t:Hide()
-    end
+  else
+    hideStats(bf)
   end
   bf.tree.scroll:ClearAllPoints()
   bf.tree.scroll:SetPoint("TOPLEFT", bf, "TOPLEFT", 0, -head - 2 - statH)
@@ -1779,6 +1804,7 @@ function Dossier:PutStats(bf, tiles, w, top)
       value = it.value,
       note = it.note,
       unknown = L["unknown"],
+      tip = row.tip, -- a string, or a function -> title, text (S.stat; the raid status, RS3)
       onClick = row.ref and function()
         self:RowClick(row, "LeftButton")
       end or nil,
@@ -2262,6 +2288,7 @@ function Dossier:PutTiles(i, part, x, y, w)
   if bf.cells then
     B.UI.Scenery.HideCells(bf)
   end
+  hideStats(bf)
   local opts = bf.tree.opts
   opts.tiles, opts.entityNames, opts.twoLine, opts.table = true, true, true, nil
   local Tree = B.UI.TreeUtil
@@ -2297,9 +2324,21 @@ function Dossier:LayoutCards(data, geo, head, covered)
   local w = math.max(120, self:Width() - x - PAD) -- the cards take the page, not a reading column
   local n = 0 -- block frames in use
   local left = geo.left
+  -- a tabbed sheet (ADR 0058) reads the chosen tab alone; the filter looks in every tab
+  local searching = self:Searching()
+  local tabs = not searching and Util.tabs(data.chapters) or nil
+  local chosen = tabs and tabs[1]
+  for _, tab in ipairs(tabs or {}) do
+    if tab.id == self.tab then
+      chosen = tab
+    end
+  end
+  -- the facts are the Overview's (Forever 28.11.2026: a character's Level, Money and Last seen
+  -- stood on its Equipment and Mail tabs too, over their cards)
+  local facts = (not chosen or chosen.id == "overview") and data.facts or {}
   self.leftBlocks = {}
   if geo.two then
-    for _, block in ipairs(data.facts) do
+    for _, block in ipairs(facts) do
       if blockMatches(block, query) then
         n = n + 1
         local h = self:BlockHeight(block, geo.figure, true)
@@ -2315,15 +2354,7 @@ function Dossier:LayoutCards(data, geo, head, covered)
   -- a tabbed sheet (ADR 0058): the tab row, then the chosen tab's chapters alone
   local chapterList = data.chapters
   local top0 = head + 2
-  local searching = self:Searching()
-  local tabs = not searching and Util.tabs(data.chapters) or nil -- the filter looks in every tab
   if tabs then
-    local chosen = tabs[1]
-    for _, tab in ipairs(tabs) do
-      if tab.id == self.tab then
-        chosen = tab
-      end
-    end
     self.tabId = chosen.id
     top0 = top0 + self:LayoutTabs(tabs, x, w, top0) + 6
     chapterList = chosen.chapters
@@ -2477,10 +2508,12 @@ function Dossier:LayoutCards(data, geo, head, covered)
   for c = 2, cols do
     y = math.max(y, colY[c])
   end
-  y = cards > 0 and (y - GAP) or (head + 2)
+  -- under the tab row when the tab has no card (Forever 25.11.2026: a character's Overview holds the
+  -- facts alone; laid at the head's foot, their title stood on the tabs)
+  y = cards > 0 and (y - GAP) or top0
   if not geo.two then
     -- one column: the facts end the page under their own titles (ADR 0052: the first answer first)
-    for _, block in ipairs(data.facts) do
+    for _, block in ipairs(facts) do
       if blockMatches(block, query) then
         n = n + 1
         local h = self:BlockHeight(block, w)

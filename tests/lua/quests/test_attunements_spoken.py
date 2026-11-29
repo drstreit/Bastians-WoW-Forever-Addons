@@ -99,3 +99,62 @@ def test_quests_alone_has_no_voice_action(wow: WowRuntime):
     assert "voice.play" not in ids and "quests.voice" not in ids
     assert wow.eval("Bastians:GetModule('Quests.Spoken')") is None
     assert errors(wow) == []
+
+
+def heading_frames(wow: WowRuntime) -> dict:
+    """The drawn section headings by their list's id: (name, chip or None, words after it)."""
+    out = {}
+    for f in wow.eval(f"{WIN}.tree.pool").values():
+        row = f.row
+        if not f.IsShown(f) or row is None or row.kind != "section":
+            continue
+        chip = f.chip if f.chip is not None and f.chip.IsShown(f.chip) else None
+        after = f.after if f.after is not None and f.after.IsShown(f.after) else None
+        out[str(row.key)] = (
+            strip(f.text.GetText(f.text)),
+            strip(chip.label.GetText(chip.label)) if chip else None,
+            strip(after.GetText(after)) if after else None,
+        )
+    return out
+
+
+def test_a_list_says_its_raids_state_in_a_chip_after_its_name(wow: WowRuntime):
+    # data.md "Raid status" RS4: the fixture's Gnoll Claw is Onyxia's Lair's list, announced for
+    # 09.12.2026; the mock's clock stands before that day. The Fargodeep list's Deadmines has no
+    # status: no chip, and its heading keeps the count and the note in the small capitals
+    boot(wow)
+    wow.slash("/bq attune")
+    wow.execute(SIZE)
+    heads = heading_frames(wow)
+    name, chip, after = heads["att:gnoll-claw"]
+    assert chip == "opens 9 Dec"
+    assert after.split() == ["0/3", "unverified"]  # the count and "unverified" after the chip
+    assert "0/3" not in name and "unverified" not in name
+    name, chip, after = heads["att:fargodeep"]
+    assert chip is None and after is None
+    assert "0/3" in name and "fixture: the mine chain" in name  # the suffix in the heading again
+    assert errors(wow) == []
+
+
+def test_a_list_whose_raid_is_only_in_the_game_files_goes_last_and_folded(wow: WowRuntime):
+    boot(wow)
+    # a Molten Core list ahead of the fixture's two (the fixture's Molten Core is `files`)
+    wow.execute(
+        f"""local Logic = {MOD}.Logic
+        local orig = Logic.attunements
+        Logic.attunements = function(faction)
+          local out = {{ {{ id = 'molten', name = 'Molten Core', instance = 409, faction = 'both',
+            verified = true, steps = {{ {{ 'quest', 62, 'The Fargodeep Mine' }} }} }} }}
+          for _, a in ipairs(orig(faction)) do out[#out + 1] = a end
+          return out
+        end"""
+    )
+    wow.slash("/bq attune")
+    wow.execute(SIZE)
+    sections = [r for r in wow.eval(f"{WIN}.tree.flat").values() if r.kind == "section"]
+    assert [str(s.key) for s in sections] == ["att:fargodeep", "att:gnoll-claw", "att:molten"]
+    molten = sections[-1]
+    assert molten.chip.text == "not announced" and molten.chip.token is None
+    assert wow.eval(f"{WIN}.tree:Expanded({WIN}.tree.flat[#{WIN}.tree.flat])") is False
+    assert heading_frames(wow)["att:molten"][1] == "not announced"
+    assert errors(wow) == []

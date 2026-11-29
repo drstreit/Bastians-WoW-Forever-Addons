@@ -49,6 +49,7 @@ folders = [
   "Bastians_Helpers",
   "Bastians_Voice",
   "Bastians_Chat",
+  "Bastians_Chat_History", # its saved variables only (ADR 0094 section 13)
   "Bastians_Gestures",
   "Bastians_Courtesy",
   "Bastians_Campfire",

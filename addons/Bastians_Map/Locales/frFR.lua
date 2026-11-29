@@ -16,6 +16,8 @@ ns.L:Register("frFR", {
   ["Auction House"] = "Hôtel des ventes",
   ["Inn"] = "Auberge",
   ["Flight master"] = "Maître de vol",
+  ["Alliance"] = "Alliance",
+  ["Horde"] = "Horde",
   ["Stable"] = "Écurie",
   ["and %d more"] = "et %d de plus",
   ["City & dungeon map"] = "Carte des villes et donjons",

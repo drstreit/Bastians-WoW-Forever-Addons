@@ -64,6 +64,45 @@ def test_status_reasons(wow: WowRuntime):
     assert logic(wow, "status(424242, state)") == "never"
 
 
+def test_a_race_new_to_forever_takes_its_factions_quests(wow: WowRuntime):
+    """Forever's Skyborne (raceID 95 Alliance, 96 Horde) mask on bits 32 and 33, not raceID - 1;
+    a mask of all Era races of their faction is theirs, a race's own quests are not (owner,
+    Forever 28.11.2026: a Skyborne saw no pin at the Furlbrows, whose quests carry 77)."""
+    boot(wow)
+    wow.execute(
+        """
+        local quests = {
+          [1] = { name = "Westfall Stew", races = 77 },            -- the Era's Alliance
+          [2] = { name = "Forever's Alliance", races = 2^32 + 77 }, -- Questie's Forever mask
+          [3] = { name = "Gnomes only", races = 64 },
+          [4] = { name = "Horde", races = 178 },
+          [5] = { name = "Skyborne only", races = 2^32 },
+          [6] = { name = "Windshaper only", races = 2^33 },
+          [7] = { name = "Every race", races = 255 },
+          [8] = { name = "Open" },
+        }
+        BST_FAKE = {
+          Get = function(_, typ, id) return typ == "quest" and quests[id] or nil end,
+          Index = function() return nil end,
+        }
+        Bastians:GetModule('Quests').Logic.SetData(BST_FAKE)
+        """
+    )
+
+    def takes(race, faction):
+        state(wow, level=20, race=race, faction=faction)
+        return {qid for qid in range(1, 9) if logic(wow, f"canEverTake(quest({qid}), state)")}
+
+    assert takes(95, "Alliance") == {1, 2, 5, 7, 8}
+    assert takes(96, "Horde") == {4, 6, 7, 8}
+    assert takes(1, "Alliance") == {1, 2, 7, 8}  # a human: its own bit, as before
+    assert takes(7, "Alliance") == {1, 2, 3, 7, 8}
+    state(wow, level=20, race=95, faction="Alliance")
+    assert logic(wow, "whyNot(quest(3), state)") == "race"
+    assert logic(wow, "whyNot(quest(1), state)") is None
+    assert logic(wow, "status(1, state)") == "available"
+
+
 def test_chain_is_ordered_by_depth(wow: WowRuntime):
     boot(wow)
     state(wow)

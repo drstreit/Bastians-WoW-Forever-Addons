@@ -16,6 +16,8 @@ ns.L:Register("zhTW", {
   ["Auction House"] = "拍賣場",
   ["Inn"] = "旅店",
   ["Flight master"] = "飛行管理員",
+  ["Alliance"] = "聯盟",
+  ["Horde"] = "部落",
   ["Stable"] = "獸欄",
   ["and %d more"] = "還有 %d 個",
   ["City & dungeon map"] = "城市與地城地圖",

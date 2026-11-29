@@ -63,6 +63,7 @@ API.INTERNAL = {
   library = "the Library: private until it ships",
   requests = "Alts' asks between the account's characters: Gold's Bags read them (ADR 0058 PH6)",
   neversell = "Helpers' never-sell list: Gold's Bags read it (ADR 0058 PH6)",
+  owned = "Alts' other characters' holdings by item: the quest window's not-ready page reads them",
 }
 
 local function scalar(v)
@@ -293,6 +294,17 @@ API.Play = safe(function()
   local settings = B.UI.Settings
   local id = settings and settings.PlayId and settings.PlayId()
   return scalar(id)
+end)
+
+-- Setup() -> { id, name, origin } of the character's setup (ADR 0093): `origin` is "wanderer",
+-- "scholar", "everything", "noui" or nil for one of the player's own; nil before any choice.
+API.Setup = safe(function()
+  local Setups = B.UI.Setups
+  local s = Setups and Setups.Get(Setups.Current())
+  if not s then
+    return nil
+  end
+  return { id = scalar(s.id), name = scalar(s.name), origin = scalar(s.origin) }
 end)
 
 -- Open(name) -> true when the app `name` opened its window (or its settings page when it has no

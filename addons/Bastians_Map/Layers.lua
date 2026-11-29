@@ -308,6 +308,18 @@ function Layers.TransportLabel(rec, continent, wx, wy)
   return string.format(word, table.concat(places, ", ")), icon
 end
 
+-- The other faction's side of a record ("I see horde flightmaster as
+-- alliance - ok to see them, but should be red and with a hover mark of their faction"): "A" or
+-- "H" when the record belongs to the side that is not the character's, nil for the own side, for
+-- both, for neutral and while either side is unknown. Pure.
+local SIDE_LETTER = { Alliance = "A", Horde = "H", A = "A", H = "H" }
+Layers.SIDE_NAME = { A = "Alliance", H = "Horde" }
+
+function Layers.OtherSide(faction, mine)
+  local side, own = SIDE_LETTER[faction or ""], SIDE_LETTER[mine or ""]
+  return (side and own and side ~= own) and side or nil
+end
+
 -- A layer's query over the zones in view: matching entities inside the view.
 Layers.AREA_MIN_YARDS = 15 -- a creature roaming at least this far gets a soft area (W5)
 
@@ -319,6 +331,8 @@ local function poiQuery(types, prefixes, fallbackIcon, priority)
     if not d then
       return {}
     end
+    local facts = B.Compat.GetPlayerFacts and B.Compat.GetPlayerFacts() or nil
+    local mine = facts and facts.faction
     local seen, pins, paths = {}, {}, {}
     local cx, cy = (view.x1 + view.x2) / 2, (view.y1 + view.y2) / 2
     local function consider(typ, id)
@@ -361,6 +375,10 @@ local function poiQuery(types, prefixes, fallbackIcon, priority)
         end
       end
       local ride = typ == "transport" and d:Get("transport", id) or nil
+      -- the other side's flight masters, innkeepers, boats: in red, their faction on the card
+      local rec = typ ~= "object" and d:Get(typ, id) or nil
+      local foe = type(rec) == "table" and Layers.OtherSide(rec.faction, mine) or nil
+      local foeLines = foe and { { text = L[Layers.SIDE_NAME[foe]], color = "bad" } } or nil
       for _, p in ipairs(list) do
         local label, kind = name, ROLE_ICON[role] or fallbackIcon
         if ride then
@@ -374,6 +392,8 @@ local function poiQuery(types, prefixes, fallbackIcon, priority)
           wy = p.wy,
           icon = B.UI.IconTexture(kind),
           size = ride and Layers.TRANSPORT_PIN or nil,
+          color = foe and S.C.bad or nil,
+          lines = foeLines,
           label = label,
           priority = priority,
           d = (p.wx - cx) ^ 2 + (p.wy - cy) ^ 2,

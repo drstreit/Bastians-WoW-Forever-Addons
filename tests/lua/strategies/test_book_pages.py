@@ -544,6 +544,11 @@ def test_a_card_is_paper_in_the_books_faces_with_a_torn_picture(wow: WowRuntime)
     )  # the look's, drawn by Core's kit (W4)
     assert wow.eval(f"{S}.painted[TILE.tear.tex][1] == {S}.C.folioPaper") is True
     assert wow.eval("#TILE.shadow") == 8
+    # the picture takes the card's round top corners
+    assert wow.eval("TILE.pic.art.top:GetNumMaskTextures()") == 2
+    assert wow.eval("TILE.pic.art.foot:GetNumMaskTextures()") == 0
+    assert wow.eval("TILE.pic.ground.corners") == "top"  # a round fill, no mask
+    assert wow.eval("TILE.pic.roundMasks[1]:GetWidth()") == 5
     fonts = wow.eval(f"{S}.BOOK_FONTS")
     assert wow.eval("(TILE.title:GetFont())") == fonts.bookDisplay
     assert wow.eval("(TILE.hook:GetFont())") == fonts.bookItalic

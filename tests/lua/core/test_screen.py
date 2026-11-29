@@ -82,8 +82,9 @@ def test_the_page_lists_the_groups_and_the_ticked_names(wow: WowRuntime):
     wow.execute(f"{SCREEN}.Show()")
     assert wow.eval("BastiansMiniMap:IsShown()") is True
     assert wow.eval(f"{P}.screenHidden") is None
-    page = wow.eval("Bastians.UI.Settings.Page(Bastians:GetModule('Core'), 'screen')")
-    assert page.title == "Hidden by the key"
+    # the ticks are No UI's rows on the page "Setups" since 26.11.2026 (ADR 0093)
+    page = wow.eval("Bastians.UI.Settings.Page(Bastians:GetModule('Core'), 'setups')")
+    assert page.title == "Setups"
     assert (
         wow.eval("BINDING_NAME_BASTIANS_CLEAR_SCREEN")
         == "Clear the screen (hide and show what is ticked)"

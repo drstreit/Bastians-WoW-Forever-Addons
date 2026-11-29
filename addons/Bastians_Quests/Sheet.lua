@@ -1035,7 +1035,8 @@ local function drawQuest(m)
   if #story > 0 then
     heading(L["The story"])
     for _, p in ipairs(story) do
-      line(p)
+      -- kept with its words: the quest window marks the word being spoken in it (QW8)
+      C.story[#C.story + 1] = { fs = line(p), text = p }
     end
   end
   heading(m.ready and L["You receive"] or L["You will receive"])
@@ -1352,6 +1353,7 @@ local function draw(canvas, what)
   local before = C
   C = canvas
   canvas.preview = what.preview or nil
+  canvas.story = {} -- the story's paragraphs as drawn: { { fs, text } }
   y, left = PAD, PAD
   local used = canvas.used
   used.text, used.tile, used.figure, used.buttons = 0, 0, 0, {}
@@ -1431,7 +1433,8 @@ function Sheet.DrawInto(ref, host)
   canvas.refresh = host.refresh
   canvas.open = host.open
   canvas.qid, canvas.chain = qid, nil
-  local height = draw(canvas, { qid = qid })
+  -- a host at a quest giver hands on what the giver's window says (the quest window, ADR 0091)
+  local height = draw(canvas, { qid = qid, detail = host.detail, title = host.title })
   canvas.frame:SetSize(canvas.width, height)
   canvas.frame:Show()
   return height

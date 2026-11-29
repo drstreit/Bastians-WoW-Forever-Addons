@@ -3,6 +3,27 @@ local _, ns = ...
 local B = Bastians
 ns.L = ns.L or B.NewLocale()
 ns.L:Register("koKR", {
+  -- Data.lua: the attunement chip of an open raid (RS4, 26.11.2026)
+  ["open"] = "개방",
+  -- Data.lua: the dungeon's Attunement tab without a section (26.11.2026)
+  ["Attunement"] = "입장 조건",
+  -- Data.lua: the raid status tile in parts (RS3, 26.11.2026)
+  ["Opens"] = "개방일",
+  ["Announced"] = "발표",
+  ["No##announced"] = "아니요",
+  -- Data.lua: the raid status (data.md "Raid status" RS3, 26.11.2026)
+  ["Status"] = "상태",
+  ["Open"] = "개방",
+  ["Open in WoW Forever."] = "WoW Forever에서 개방되었습니다.",
+  ["Opens %s"] = "%s 개방",
+  ["opens %s"] = "%s 개방",
+  ["Announced for %s"] = "%s 예정 발표",
+  ["announced for %s"] = "%s 예정 발표",
+  ["Blizzard announced it for WoW Forever, opening on %s."] = "Blizzard가 WoW Forever용으로 발표했습니다. %s에 개방됩니다.",
+  ["Not announced"] = "발표 없음",
+  ["not announced"] = "발표 없음",
+  ["In the game files, but Blizzard has not announced it for WoW Forever."] = "게임 파일에는 있지만 Blizzard가 WoW Forever용으로 발표하지 않았습니다.",
+  ["Data from ForeverDB.net (https://foreverdb.net)"] = "데이터: ForeverDB.net (https://foreverdb.net)",
   -- Data.lua: pack state
   ["Packs built for another client"] = "다른 클라이언트용으로 빌드된 팩",
   ["Their ids and places belong to that client; install the packs for this one."] = "이 팩의 ID와 장소는 해당 클라이언트의 것입니다. 이 클라이언트용 팩을 설치하세요.",
@@ -60,7 +81,7 @@ ns.L:Register("koKR", {
   ["Locations"] = "위치",
   ["Sells"] = "판매",
   ["Teaches"] = "가르침",
-  ["teaches %d"] = "%d개 전수",
+  ["teaches %s"] = "%s 전수",
   ["Known by: %s"] = "습득: %s",
   ["you"] = "나",
   ["Not known by any of your characters"] = "내 캐릭터 중 아는 캐릭터 없음",

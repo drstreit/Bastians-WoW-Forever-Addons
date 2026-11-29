@@ -260,7 +260,11 @@ function Watch.Read()
   elseif not (nearby or resting or next(buffs)) then
     st.since = nil
   end
+  local restChanged = (resting ~= nil) ~= (st.resting ~= nil)
   st.nearby, st.resting, st.buffs, st.features, st.violet = nearby, resting, buffs, features, violet
+  if restChanged and ns.Public and ns.Public.OnRest then
+    ns.Public.OnRest(resting ~= nil) -- the public channel while resting by a fire (ADR 0095)
+  end
   if not (nearby or resting) then
     st.placedHere = nil -- away from the fire: the next one is a new camp
   end

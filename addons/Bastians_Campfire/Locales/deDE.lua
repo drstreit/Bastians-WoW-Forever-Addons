@@ -201,7 +201,7 @@ ns.L:Register("deDE", {
   ["Right click: share the fire"] = "Rechtsklick: das Feuer teilen",
   ["Shift-click: hide until something changes"] = "Umschalt-Klick: ausblenden, bis sich etwas ändert",
   ["Drag: move"] = "Ziehen: verschieben",
-  ["Click: use it. Right click: the next one."] = "Klick: benutzen. Rechtsklick: das nächste.",
+  ["Click: use it."] = "Klick: benutzen.",
   ["Click: light a fire. Right click: the next kit. Drag: move."] = "Klick: Feuer machen. Rechtsklick: nächstes Set. Ziehen: verschieben.",
   ["Does not stack with your %s."] = "Nicht stapelbar mit deinem Effekt %s.",
   ["Sit again for a minute afterwards to get its buff."] = "Setz dich danach noch einmal eine Minute hin, um den Effekt zu erhalten.",

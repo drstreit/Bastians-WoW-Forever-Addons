@@ -97,6 +97,7 @@ end
 
 function Requests.OnTrade()
   Requests.Open("trade", Compat.UnitPlayerName("NPC"))
+  ns.People.TradeOpened() -- the partner and the money, for the person's record (CR2)
 end
 
 function Requests.OnReady(_, _, who, seconds)
@@ -211,6 +212,9 @@ function Requests.Attach(m)
     -- unknown event stopped the chat's whole start in game)
     local ok, err = pcall(m.RegisterEvent, m, event, function()
       Requests.Close(kind)
+      if event == "TRADE_CLOSED" then
+        ns.People.TradeClosed()
+      end
     end)
     if not ok then
       ns.Chat.Note("requests " .. event, err)

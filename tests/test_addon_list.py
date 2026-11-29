@@ -52,7 +52,8 @@ def test_every_addon_is_an_app_of_the_category_or_in_an_apps_group():
     categories = {tuple(meta.get(f"Category-{loc}") for loc in ASIAN) for n, meta in tocs.items()}
     assert len(categories - {(None, None, None)}) == 1  # one header in every language
     children = {meta["Group"] for meta in tocs.values() if "Group" in meta}
-    assert children == {"Bastians_Data", "Bastians_Map"}
+    # Bastian's Chat's history holds its saved variables only (ADR 0094 section 13, 28.11.2026)
+    assert children == {"Bastians_Data", "Bastians_Map", "Bastians_Chat"}
     assert all(meta.get("Group") == "Bastians_Data" for n, meta in tocs.items() if "_Data_" in n)
     assert len(apps) <= 16  # the rows a player sees with the header unfolded
 

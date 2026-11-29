@@ -161,21 +161,6 @@ def test_an_owners_block_takes_a_row_of_its_own_with_its_label(wow: WowRuntime):
     assert wow.errors == []
 
 
-def test_a_plain_bar_draws_a_toggle_as_a_button_with_a_lit_word(wow: WowRuntime):
-    boot(wow)
-    wow.execute(f"BAR = {W}.ControlBar(HOST); BAR:SetControls({CONTROLS})")
-    on, off = (
-        wow.eval("BAR.byId.hide.label:GetText()"),
-        wow.eval("BAR.byId.tracked.label:GetText()"),
-    )
-    assert on == wow.eval(f"{S}.H.accent") + "Hide done|r"
-    assert off == wow.eval(f"{S}.H.dim") + "Tracked|r"
-    assert wow.eval("BAR.byId.round.label:GetText()") == "Quest round"
-    wow.execute("BAR.byId.hide:Click()")
-    assert wow.eval("CLICKS.hide") == 1
-    assert wow.errors == []
-
-
 def test_the_foot_is_a_band_at_the_windows_end(wow: WowRuntime):
     boot(wow)
     wow.execute(f"FOOT = {W}.Foot(HOST); FOOT:SetText('6 in the log - 1 to hand in')")

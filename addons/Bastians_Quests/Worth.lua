@@ -229,6 +229,40 @@ function Worth.choices(choices, ctx)
   return out
 end
 
+-- Worth.choices' context from the client and the suite: the item's name, what the client knows of
+-- it, the stats, what the player wears, the AH median through the prices service, the client's
+-- sell price, else the pack's. The quest's reward block and the quest window ask the same way.
+local function statName(key)
+  local s = rawget(_G, key)
+  return type(s) == "string" and s or nil
+end
+
+function Worth.ClientContext()
+  local prices = B:GetService("prices")
+  local d = B:GetService("data")
+  return {
+    name = function(itemID)
+      return B:Entity("item:" .. itemID):Name()
+    end,
+    info = B.Compat.GetItemInfo,
+    stats = B.Compat.GetItemStats,
+    equipped = B.Compat.GetEquippedItem,
+    statName = statName,
+    price = function(itemID)
+      local p = prices and prices:Price(itemID) or nil
+      return p and p.median or nil
+    end,
+    sell = function(itemID)
+      local info = B.Compat.GetItemInfo(itemID) -- the client's sell price first, the pack's else
+      if info and info.sellPrice and info.sellPrice > 0 then
+        return info.sellPrice
+      end
+      local r = d and d:Get("item", itemID) or nil
+      return r and r.sell or nil
+    end,
+  }
+end
+
 -- The worth provider (core-contracts §4): quests, with the prices and data services when there.
 function Worth.Register(mod)
   local Logic = ns.Logic

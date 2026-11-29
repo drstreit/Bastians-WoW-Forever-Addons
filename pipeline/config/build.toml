@@ -18,7 +18,8 @@ pack_kb = 102400
 addon = "Bastians_Data_World"
 file = "World.lua"
 # 20.10.2026: Classic mob places, up to 12 per map, made the Forever pack 10.9 MB
-indexes = ["npc.byZone", "npc.bySoldItem", "object.byZone", "node.byZone", "node.objects", "entrance.byZone", "entrance.byInstance", "area.byZone", "area.toMap"]
+# dungeon.announced: the raids Blizzard announced that the client lacks (data.md "Raid status" RS5)
+indexes = ["npc.byZone", "npc.bySoldItem", "object.byZone", "node.byZone", "node.objects", "entrance.byZone", "entrance.byInstance", "area.byZone", "area.toMap", "dungeon.announced"]
 
 [packs.world.schema]
 # loot = { {itemID, chance percent}, ... } with lootSrc "classic" (CMaNGOS) or "tdb" (retail, ItemDB)
@@ -54,7 +55,9 @@ teleport = ["name", "kind", "spell", "item", "faction", "class", "reagent", "hea
 # floors (DG2, 30.10.2026, from ForeverDB's DungeonMaps.lua): { {name, w, h, tiles = { {fdid, x, y, w, h, q} }} }
 # in floor pixels (q quarter turns of the client's minimap tile); bossSpots = { {order, floor, x, y} } and
 # door = {floor, x, y} in percent of the floor (Classic spawns)
-dungeon = ["name", "kind", "size", "levelLo", "levelHi", "levelReq", "zone", "bosses", "loot", "quests", "src", "floors", "bossSpots", "door"]
+# status (data.md "Raid status" RS2, 26.11.2026) = { state = open | announced | files, opens = "YYYY-MM-DD" }
+# from ForeverDB's API; no field = unknown, shows nothing
+dungeon = ["name", "kind", "size", "levelLo", "levelHi", "levelReq", "zone", "bosses", "loot", "quests", "src", "floors", "bossSpots", "door", "status"]
 
 [packs.quests]
 addon = "Bastians_Data_Quests"

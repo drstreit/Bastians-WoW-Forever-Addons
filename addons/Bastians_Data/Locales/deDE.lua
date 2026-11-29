@@ -4,6 +4,27 @@ local _, ns = ...
 local B = Bastians
 ns.L = ns.L or B.NewLocale()
 ns.L:Register("deDE", {
+  -- Data.lua: the attunement chip of an open raid (RS4, 26.11.2026)
+  ["open"] = "offen",
+  -- Data.lua: the dungeon's Attunement tab without a section (26.11.2026)
+  ["Attunement"] = "Zugang",
+  -- Data.lua: the raid status tile in parts (RS3, 26.11.2026)
+  ["Opens"] = "Öffnet",
+  ["Announced"] = "Geplant",
+  ["No##announced"] = "Nein",
+  -- Data.lua: the raid status (data.md "Raid status" RS3, 26.11.2026)
+  ["Status"] = "Status",
+  ["Open"] = "Offen",
+  ["Open in WoW Forever."] = "In WoW Forever geöffnet.",
+  ["Opens %s"] = "Öffnet am %s",
+  ["opens %s"] = "öffnet am %s",
+  ["Announced for %s"] = "Angekündigt für %s",
+  ["announced for %s"] = "angekündigt für %s",
+  ["Blizzard announced it for WoW Forever, opening on %s."] = "Blizzard hat es für WoW Forever angekündigt, es öffnet am %s.",
+  ["Not announced"] = "Nicht angekündigt",
+  ["not announced"] = "nicht angekündigt",
+  ["In the game files, but Blizzard has not announced it for WoW Forever."] = "In den Spieldateien, aber Blizzard hat es für WoW Forever nicht angekündigt.",
+  ["Data from ForeverDB.net (https://foreverdb.net)"] = "Daten von ForeverDB.net (https://foreverdb.net)",
   -- Data.lua: pack state
   ["Packs built for another client"] = "Pakete für einen anderen Client",
   ["Their ids and places belong to that client; install the packs for this one."] = "Ihre IDs und Orte gehören zu jenem Client; installiere die Pakete für diesen.",
@@ -61,7 +82,7 @@ ns.L:Register("deDE", {
   ["Locations"] = "Orte",
   ["Sells"] = "Verkauft",
   ["Teaches"] = "Lehrt",
-  ["teaches %d"] = "lehrt %d",
+  ["teaches %s"] = "lehrt %s",
   ["Known by: %s"] = "Bekannt bei: %s",
   ["you"] = "dir",
   ["Not known by any of your characters"] = "Keiner deiner Charaktere kennt es",

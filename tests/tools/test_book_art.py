@@ -75,6 +75,14 @@ def test_install_takes_pages_only_and_removes_stale_textures(tmp_path):
     first = (target / "baeldun-dig.blp").stat().st_mtime_ns
     assert book_art.install(art, packs, {"baeldun-dig"}) == ["baeldun-dig"]
     assert (target / "baeldun-dig.blp").stat().st_mtime_ns == first  # unchanged picture: kept
+    # a texture of an older size rule is made again, although it is newer than its picture
+    # (24.11.2026: the 2.9.0 build kept the front pictures at 512 x 256 from 30.10.)
+    blp = target / "baeldun-dig.blp"
+    small = book_art.blp_dxt1(Image.new("RGB", (512, 256), (0, 0, 0)))
+    blp.write_bytes(small)
+    assert book_art.blp_size(blp) == (512, 256) != book_art.texture_size_of(art / "baeldun-dig.jpg")
+    assert book_art.install(art, packs, {"baeldun-dig"}) == ["baeldun-dig"]
+    assert book_art.blp_size(blp) == book_art.texture_size_of(art / "baeldun-dig.jpg")
     assert book_art.install(tmp_path / "none", packs, {"baeldun-dig"}) == []
     assert not (target / "baeldun-dig.blp").exists()
 

@@ -489,16 +489,16 @@ def test_docked_window_resizes_in_width_only_and_stays_docked(core: WowRuntime):
         """
     )
     core.execute("follow2.grip:GetScript('OnMouseDown')(follow2.grip)")
-    assert core.eval("follow2.frame.sizingEdge") == "RIGHT"
+    assert core.eval("follow2.sizingEdge") == "RIGHT"
     core.execute("follow2.grip:GetScript('OnMouseUp')(follow2.grip)")
     assert core.eval("follow2:IsDocked()") is True
     core.execute("follow2:Undock(); follow2:DockWith(lead2, 'left')")
     core.execute("follow2.grip:GetScript('OnMouseDown')(follow2.grip)")
-    assert core.eval("follow2.frame.sizingEdge") == "LEFT"
+    assert core.eval("follow2.sizingEdge") == "LEFT"
     core.execute("follow2.grip:GetScript('OnMouseUp')(follow2.grip)")
     # the leader's grip keeps both axes, and its size change still reaches the follower
     core.execute("lead2.grip:GetScript('OnMouseDown')(lead2.grip)")
-    assert core.eval("lead2.frame.sizingEdge") == "BOTTOMRIGHT"
+    assert core.eval("lead2.sizingEdge") == "BOTTOMRIGHT"
     core.execute(
         "lead2.frame:SetSize(620, 430); lead2.frame:GetScript('OnSizeChanged')(lead2.frame)"
     )
@@ -1068,6 +1068,34 @@ def test_windows_step_aside_for_the_games_interaction_panels(app: WowRuntime):
     app.advance(0.1)
     # nothing restored (the mock's drag keeps the anchor it had): not back to (40, -80)
     assert app.eval("select(4, dw.frame:GetPoint(1))") != (40, -80)
+
+
+def test_a_window_that_stays_does_not_step_aside(app: WowRuntime):
+    """, the chat window beside the auction house: "it docks to random
+    windows". The chat lies under every panel, as the game's chat, and stays where it is."""
+    app.execute(
+        """
+        sw = Bastians.UI.Window("BastiansStayTest", { db = { pos = { 40, -80 } }, width = 300,
+          height = 200, strata = "LOW", dodge = false })
+        sw:Show()
+        other = Bastians.UI.Window("BastiansStepTest", { db = { pos = { 40, -80 } }, width = 300,
+          height = 200 })
+        other:Show()
+        AuctionHouseFrame:SetSize(800, 512)
+        AuctionHouseFrame:Show()
+        Mock.Fire("AUCTION_HOUSE_SHOW")
+        """
+    )
+    app.advance(0.1)
+    # a window of the same place without the option steps aside: the panel overlaps both
+    assert app.eval("select(2, other.frame:GetPoint(1)) == AuctionHouseFrame") is True
+    assert app.eval("sw.dodged") is None
+    assert app.eval("select(2, sw.frame:GetPoint(1)) == AuctionHouseFrame") is False
+    assert app.eval("select(4, sw.frame:GetPoint(1))") == (40, -80)
+    app.execute("AuctionHouseFrame:Hide(); Mock.Fire('AUCTION_HOUSE_CLOSED')")
+    app.advance(0.1)
+    assert app.eval("select(4, sw.frame:GetPoint(1))") == (40, -80)
+    assert app.errors == []
     assert app.errors == []
 
 
@@ -1141,4 +1169,65 @@ def test_a_tall_head_and_a_portrait_to_click(core: WowRuntime):
     assert core.eval("plain.head:GetHeight()") == 30 and core.eval("plain.portraitButton") is None
     core.execute("tall.portraitButton:Click()")
     assert core.eval("clicks") == 1 and core.eval("tall.portraitButton.tip") == "home"
+    assert core.errors == []
+
+
+def test_the_grip_and_the_head_follow_the_cursor_and_nothing_jumps(core: WowRuntime):
+    """, Bastian's Chat's board: "when I touch it, the window jumps in the
+    middle of the screen and gets larger ... it jumps at the top of the screen and stays there".
+    The probe's drags showed the client's own sizing jump 430 to 720 units at its first step; since
+    then the window sizes and moves itself from the cursor's way: a touch without a move changes
+    nothing, the corner follows the cursor inside the bounds, the head moves the window, the button
+    let go anywhere ends it, and no window is left to the client's layout cache."""
+    core.execute(
+        """
+        resizes = {}
+        gDB = { pos = { 100, -100 }, size = { 400, 300 } }
+        g = Bastians.UI.Window("BastiansGripTest", { db = gDB, width = 400, height = 300,
+          minWidth = 300, minHeight = 200,
+          onResize = function(w, sizing) resizes[#resizes + 1] = sizing end })
+        g:Show()
+        Mock.cursorX, Mock.cursorY = 500, 500
+        Mock.SetMouseButton("LeftButton", true)
+        g.grip:GetScript('OnMouseDown')(g.grip)
+        """
+    )
+    assert core.eval("g:Held()") == "size" and core.eval("g:IsSizing()") is True
+    core.run_frames(3)  # the cursor stands on the grip: the size stands too
+    assert (core.eval("g.frame:GetWidth()"), core.eval("g.frame:GetHeight()")) == (400, 300)
+    core.execute("Mock.cursorX, Mock.cursorY = 560, 530")  # right 60, up 30
+    core.run_frames(1)
+    assert (core.eval("g.frame:GetWidth()"), core.eval("g.frame:GetHeight()")) == (460, 270)
+    core.execute("Mock.cursorX, Mock.cursorY = 100, 900")  # far beyond the least size
+    core.run_frames(1)
+    assert (core.eval("g.frame:GetWidth()"), core.eval("g.frame:GetHeight()")) == (300, 200)
+    # the button let go where no script heard it: the size is kept, the content hears `false`
+    core.execute("Mock.cursorX, Mock.cursorY = 540, 520; Mock.SetMouseButton('LeftButton', false)")
+    core.run_frames(1)
+    assert core.eval("g:Held()") is None and core.eval("g:IsSizing()") is False
+    assert list(core.eval("gDB.size").values()) == [300, 200]
+    assert list(core.eval("resizes").values())[-1] is False
+    # the head moves the window from where it is seen
+    core.execute(
+        """
+        Mock.cursorX, Mock.cursorY = 500, 500
+        Mock.SetMouseButton("LeftButton", true)
+        g.head:GetScript('OnDragStart')(g.head)
+        Mock.cursorX, Mock.cursorY = 540, 520
+        """
+    )
+    assert core.eval("g:Held()") == "move"
+    left0, top0 = core.eval("g.frame:GetLeft()"), core.eval("g.frame:GetTop()")
+    core.run_frames(1)
+    point, _, rel_point, x, y = core.eval("g.frame:GetPoint(1)")
+    assert (point, rel_point) == ("TOPLEFT", "BOTTOMLEFT")
+    assert core.eval("select(2, g.frame:GetPoint(1)) == UIParent") is True
+    assert (x, y) == (left0 + 40, top0 + 20)
+    core.execute("g.head:GetScript('OnDragStop')(g.head)")
+    assert core.eval("g:Held()") is None
+    # no call of the client's own move or size, and never "user placed"
+    src = (core.addons_dir / "Bastians_Core" / "UI" / "Window.lua").read_text(encoding="utf-8")
+    code = "\n".join(line.split("--")[0] for line in src.splitlines())
+    assert "StartSizing" not in code and "StartMoving" not in code
+    assert "SetUserPlaced(false)" in code
     assert core.errors == []

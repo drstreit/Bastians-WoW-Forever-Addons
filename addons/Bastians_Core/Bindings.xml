@@ -8,4 +8,7 @@
   <Binding name="BASTIANS_CLEAR_SCREEN" category="ADDONS">
     Bastians.UI.Screen.Toggle()
   </Binding>
+  <Binding name="BASTIANS_SETUP" category="ADDONS" runOnUp="true">
+    Bastians.UI.Setups.Key(keystate)
+  </Binding>
 </Bindings>

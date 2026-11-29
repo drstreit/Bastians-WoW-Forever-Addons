@@ -11,4 +11,10 @@
   <Binding name="BASTIANS_VOICE_HEARD" category="ADDONS">
     Bastians:GetModule("Voice").Voice.MarkNowHeard()
   </Binding>
+  <Binding name="BASTIANS_VOICE_YES" category="ADDONS">
+    Bastians:GetModule("Voice").Quiet.Yes()
+  </Binding>
+  <Binding name="BASTIANS_VOICE_NOTNOW" category="ADDONS">
+    Bastians:GetModule("Voice").Quiet.NotNow()
+  </Binding>
 </Bindings>

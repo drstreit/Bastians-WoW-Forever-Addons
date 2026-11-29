@@ -253,6 +253,7 @@ src = "config"
 [[attunement]]
 id = "gnoll-claw"
 name = "The Gnoll Claw"
+instance = 249 # Onyxia's Lair: its raid status is the list's chip (data.md "Raid status" RS4)
 faction = "both"
 verified = false
 steps = [["item", 1931, "Huge Gnoll Claw"], ["rep", 529, "Argent Dawn", 6], ["quest", 176, 'Wanted: "Hogger"']]
@@ -478,6 +479,29 @@ src = "forever"
 floors = [{ n = "The Deadmines 1", m = 291, w = 1002, h = 668, a = "interface/worldmap/thedeadmines/thedeadmines1_", g = [4, 3] }, { n = "The Deadmines 2", m = 292, w = 1002, h = 668 }]
 bossSpots = [[1, 1, 38.59, 60.88], [2, 2, 50.0, 50.0]]
 door = [2, 60.22, 84.32]
+
+# two raids with ForeverDB's raid status (data.md "Raid status" RS2/RS3, as on 26.11.2026):
+# Onyxia's Lair announced for 09.12.2026, Molten Core only in the game files
+[[dungeon]]
+id = 249
+name = "Onyxia's Lair"
+kind = "raid"
+size = 40
+levelLo = 60
+levelHi = 60
+levelReq = 50
+src = "forever"
+status = { state = "announced", opens = "2026-12-09" }
+
+[[dungeon]]
+id = 409
+name = "Molten Core"
+kind = "raid"
+size = 40
+levelLo = 60
+levelHi = 60
+src = "forever"
+status = { state = "files" }
 
 [[npc]]
 id = 644

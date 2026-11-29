@@ -192,12 +192,21 @@ function S.action(parent, spec)
   return b
 end
 
+-- The one filled plate and the ink of its words: a palette may name its own (`primary`,
+-- `primaryInk`: the book's gold on paper, core.md "Paper"), else the accent and the ground's ink.
+local function plateTok(b)
+  return S.Tok(b, "primary") or S.Tok(b, "accent")
+end
+local function plateInk(b)
+  return S.Tok(b, "primaryInk") or S.Tok(b, "bg")
+end
+
 -- The pictogram's ink: the ground's on a primary's plate, dim for a switch that is off, else
 -- `lit` (the accent; WoW's gold).
 local function iconInk(b, lit)
   local spec = b.spec
   if spec.primary then
-    return S.Tok(b, "bg")
+    return plateInk(b)
   elseif spec.toggle and not spec.on then
     return S.Tok(b, "dim")
   end
@@ -395,7 +404,7 @@ LOOKS.book = {
     b:SetHighlightTexture("")
     b.face:Show()
     b.edges:Show()
-    S.tint(b.face, S.Tok(b, spec.primary and "accent" or "panel"), spec.primary and 1 or 0)
+    S.tint(b.face, spec.primary and plateTok(b) or S.Tok(b, "panel"), spec.primary and 1 or 0)
     local outline = spec.boxed and not spec.primary
     if spec.primary then
       -- the filled plate while `on` (the book's Atlas while it shows): an edge in the text's ink
@@ -403,8 +412,7 @@ LOOKS.book = {
     else
       S.setEdges(b.edges, S.Tok(b, spec.on and "accent" or "line"), outline and 1 or 0)
     end
-    local ink = spec.primary and "bg" or (spec.on and "accent" or "text")
-    S.ink(b.label, S.Tok(b, ink))
+    S.ink(b.label, spec.primary and plateInk(b) or S.Tok(b, spec.on and "accent" or "text"))
     S.tint(b.icon, iconInk(b, spec.only and not spec.on and S.Tok(b, "muted") or nil), 1)
     local pad = spec.only and S.PAD_ONLY
       or spec.pad
@@ -990,17 +998,37 @@ function S.segmented(parent, spec)
   spec.items = spec.items or {}
   local f = CreateFrame("Frame", nil, parent)
   f.spec = spec
-  f.face = S.roundFill(f, S.C.panel, "radiusSmall")
-  f.edges = S.roundEdges(f, S.C.line, "radiusSmall")
+  -- `spec.radius` ("pill", a token, a number; "radiusSmall" by default); `spec.quiet`: no plate,
+  -- only its edge, the parts parted by a rule, the words not chosen muted (the chat board's
+  -- Timeline | Unread only, ADR 0094); `spec.size`, `spec.role`: the words' size and face
+  local radius = spec.radius or "radiusSmall"
+  f.face = S.roundFill(f, S.C.panel, radius)
+  f.edges = S.roundEdges(f, S.C.line, radius)
   f.parts = {}
+  local n = #spec.items
   for i, item in ipairs(spec.items) do
     local b = CreateFrame("Button", nil, f)
     b.item = item
-    -- `spec.corners` ("top"): the chosen part's fill rounds only those (a tab's)
-    b.fill = S.roundFill(b, S.C.accent, "radiusSmall", "BORDER", spec.corners)
+    -- `spec.corners` ("top"): the chosen part's fill rounds only those (a tab's); a pill's end
+    -- parts round their outer side, its middle parts none
+    local corners = spec.corners
+    if not corners and radius == "pill" and n > 1 then
+      corners = (i == 1 and "left") or (i == n and "right") or "none"
+    end
+    b.fill = S.roundFill(b, S.C.accent, radius, "BORDER", corners)
     b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.label = S.text(b, 12, S.C.text)
+    b.label = S.text(b, spec.size or 12, S.C.text)
+    if spec.role then
+      S.SetRole(b.label, spec.role)
+    end
     b.label:SetJustifyH("LEFT")
+    if spec.quiet and i > 1 then
+      b.rule = S.fill(b, S.C.line, "ARTWORK") -- the rule between two parts
+      b.rule:ClearAllPoints()
+      b.rule:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+      b.rule:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+      b.rule:SetWidth(1)
+    end
     b.tip = item.tip
     b:SetScript("OnEnter", function(self)
       if f.spec.value ~= self.item.id and f.fillTok and not self.item.disabled then
@@ -1056,6 +1084,9 @@ local function layoutSegmented(f, c)
   if f.spec.flat then
     f.face:Hide()
     f.edges:Hide()
+  elseif f.spec.quiet then
+    f.face:Hide()
+    f.edges:Show()
   else
     f.face:Show()
     f.edges:Show()
@@ -1092,6 +1123,9 @@ local function layoutSegmented(f, c)
     else
       b.fill:Hide()
     end
+    if b.rule then
+      S.tint(b.rule, c.rule or c.fill, 1)
+    end
     b:SetAlpha(item.disabled and S.SEGMENT_OFF or 1) -- as an action that is not enabled
     x = x + w + (f.spec.gap or 0) -- `spec.gap`: room between the parts (words in a row)
   end
@@ -1105,9 +1139,10 @@ LOOKS.book.segmented = function(f)
   S.setEdges(f.edges, S.Tok(f, "line"), 1)
   layoutSegmented(f, {
     fill = S.Tok(f, "accent"),
-    on = S.Tok(f, "bg"),
-    off = S.Tok(f, f.spec.flat and "dim" or "text"),
+    on = S.Tok(f, f.spec.quiet and "folioGoldInk" or "bg"),
+    off = S.Tok(f, (f.spec.flat and "dim") or (f.spec.quiet and "muted") or "text"),
     icon = S.Tok(f, "accent"),
+    rule = S.Tok(f, "line"),
   })
 end
 
@@ -1405,4 +1440,241 @@ function S.fade(parent, level, token)
   f.tex:SetAllPoints(f)
   S.tint(f.tex, S.C[token or "folioShade"])
   return f
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Paper (ADR 0084 decision 2; core.md "Paper", 25.11.2026; the suite's board's sheet): what is
+-- read lies on a sheet of the book's paper, the same in every theme: corners 5, the tile's shadow
+-- at rest, no edge, and every kit part under it in the paper's inks (`frame.palette`,
+-- S.PaperPalette). S.paper(frame, { edge = true, shadow = false }) -> frame (`frame.paper` its
+-- parts: face, edge, shadow); S.paper(frame, false) takes the paper away again (the parts hidden,
+-- no palette). A second call shows what the first made and makes nothing twice. A sheet the
+-- player clicks is a tile: S.object(frame) after it.
+-- ---------------------------------------------------------------------------------------------
+
+S.PAPER = {
+  radius = 5,
+  top = 8, -- the sheet's place in a window's pane: under what lies above it,
+  side = 11, -- from the pane's sides
+  foot = 11, -- and from its foot
+  padTop = 14, -- its words' place inside the sheet
+  padSide = 16,
+}
+
+function S.paper(frame, spec)
+  local parts = frame.paper
+  if spec == false then
+    if parts then
+      parts.face:Hide()
+      if parts.edge then
+        parts.edge:Hide()
+      end
+      for _, tex in ipairs(frame.shadow or {}) do
+        tex:Hide()
+      end
+    end
+    frame.palette = nil
+    return frame
+  end
+  spec = spec or {}
+  if not parts then
+    parts = { face = S.roundFill(frame, S.C.folioPaper, S.PAPER.radius, "BACKGROUND") }
+    frame.paper = parts
+  end
+  parts.face:Show()
+  if spec.edge and not parts.edge then
+    parts.edge = S.roundEdges(frame, S.C.folioPaperEdge, S.PAPER.radius)
+  end
+  if parts.edge and spec.edge then
+    parts.edge:Show()
+  elseif parts.edge then
+    parts.edge:Hide() -- a shape answers Show and Hide like a texture, not SetShown
+  end
+  if spec.shadow ~= false then
+    if not frame.shadow then
+      S.shadow(frame, S.OBJECT.rest.spread, S.OBJECT.rest.drop)
+    end
+    for _, tex in ipairs(frame.shadow) do
+      tex:Show()
+    end
+  else
+    for _, tex in ipairs(frame.shadow or {}) do
+      tex:Hide()
+    end
+  end
+  parts.shadow = frame.shadow
+  frame.palette = S.PaperPalette()
+  return frame
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Round pictures: a picture on paper
+-- takes the paper's round corners. S.roundCorners(frame, { radius = 5, corners = "all" | "top" |
+-- "bottom" }) puts a mask of radius x radius on each named corner of `frame` (Media/Corner*: clear
+-- outside the arc, opaque along its far edges, so a clamped mask acts on its own corner and leaves
+-- the rest whole). -> frame
+-- The game draws at most S.MAX_MASKS masks on one texture (measured 25.11.2026, build 71091: the
+-- fourth AddMaskTexture raised "Texture already has the maximum number of mask textures (3)" and
+-- the book's front stayed empty), so a texture takes the masks of the corners it reaches only:
+-- S.roundTexture(frame, tex, corners) the named ones (default: what the frame has), S.roundTile(
+-- frame, tex) those a piece anchored at the frame's top left reaches (a painting's tile, again at
+-- every draw), S.roundCover(frame, layer) a texture over the whole frame, drawn in two halves with
+-- two corners each. A ground is S.roundFill, which needs no mask; a 3D model takes none.
+-- A mask whose file the client has not loaded yet (a new file before a full restart) is left out:
+-- a mask that does not load would hide the whole picture (the Map's coast masks, 22.10.2026), so
+-- the corner stays square instead.
+-- ---------------------------------------------------------------------------------------------
+
+S.MAX_MASKS = 3
+S.CORNER_MASKS = {
+  TOPLEFT = "Interface\\AddOns\\Bastians_Core\\Media\\CornerTL",
+  TOPRIGHT = "Interface\\AddOns\\Bastians_Core\\Media\\CornerTR",
+  BOTTOMLEFT = "Interface\\AddOns\\Bastians_Core\\Media\\CornerBL",
+  BOTTOMRIGHT = "Interface\\AddOns\\Bastians_Core\\Media\\CornerBR",
+}
+local ROUND_SETS = {
+  all = { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" },
+  top = { "TOPLEFT", "TOPRIGHT" },
+  bottom = { "BOTTOMLEFT", "BOTTOMRIGHT" },
+}
+
+local function named(set, corner)
+  for _, c in ipairs(ROUND_SETS[set or "all"] or ROUND_SETS.all) do
+    if c == corner then
+      return true
+    end
+  end
+  return false
+end
+
+function S.roundCorners(frame, spec)
+  spec = spec or {}
+  local masks = frame.roundMasks
+  if not masks then
+    masks = {}
+    frame.roundMasks = masks
+    if type(frame.CreateMaskTexture) == "function" then
+      for _, corner in ipairs(ROUND_SETS[spec.corners or "all"] or ROUND_SETS.all) do
+        local mask = frame:CreateMaskTexture()
+        mask:SetTexture(S.CORNER_MASKS[corner], "CLAMP", "CLAMP")
+        mask.corner = corner
+        if mask:GetTexture() ~= nil then
+          masks[#masks + 1] = mask
+        else
+          mask:Hide()
+        end
+      end
+    end
+  end
+  local radius = math.max(1, spec.radius or S.PAPER.radius) -- a mask of no size would hide it all
+  frame.roundRadius = radius
+  for _, mask in ipairs(masks) do
+    mask:ClearAllPoints()
+    mask:SetSize(radius, radius)
+    mask:SetPoint(mask.corner, frame, mask.corner, 0, 0)
+  end
+  return frame
+end
+
+-- Gives `tex` the frame's masks of the corners `want(corner)` names and takes the others away,
+-- never more than S.MAX_MASKS (`tex.roundOn`: corner -> mask, what this file gave it).
+local function setMasks(frame, tex, want)
+  local masks = frame.roundMasks
+  if not (tex and masks and type(tex.AddMaskTexture) == "function") then
+    return tex
+  end
+  local mine = {}
+  for _, mask in ipairs(masks) do
+    mine[mask.corner] = mask
+  end
+  local on = tex.roundOn or {}
+  tex.roundOn = on
+  local count = 0
+  for corner, mask in pairs(on) do
+    if mine[corner] ~= mask or not want(corner) then
+      tex:RemoveMaskTexture(mask)
+      on[corner] = nil
+    else
+      count = count + 1
+    end
+  end
+  for _, mask in ipairs(masks) do
+    if count < S.MAX_MASKS and want(mask.corner) and on[mask.corner] == nil then
+      tex:AddMaskTexture(mask)
+      on[mask.corner] = mask
+      count = count + 1
+    end
+  end
+  return tex
+end
+
+function S.roundTexture(frame, tex, corners)
+  return setMasks(frame, tex, function(corner)
+    return named(corners, corner)
+  end)
+end
+
+-- A piece anchored by its top left at x, -y of the frame's top left (Scenery's tiles) takes the
+-- corners whose square it overlaps: a tile is narrower than its cut, so two at most.
+function S.roundTile(frame, tex)
+  local r = frame.roundRadius or S.PAPER.radius
+  local _, _, _, x, y = tex:GetPoint(1)
+  x, y = x or 0, -(y or 0)
+  local w, h = tex:GetWidth() or 0, tex:GetHeight() or 0
+  local fw, fh = frame:GetWidth() or 0, frame:GetHeight() or 0
+  local left, right = x < r, x + w > fw - r
+  local top, foot = y < r, y + h > fh - r
+  local reach = { TOPLEFT = top and left, TOPRIGHT = top and right, BOTTOMLEFT = foot and left }
+  reach.BOTTOMRIGHT = foot and right
+  return setMasks(frame, tex, function(corner)
+    return reach[corner] == true
+  end)
+end
+
+-- A texture over the whole frame in two halves, the upper with the top corners, the lower with
+-- the bottom ones: SetTexture, GetTexture, SetTexCoord (split at the middle), Show, Hide,
+-- IsShown as one texture's. -> the cover (`.top`, `.foot` its textures)
+local Cover = {}
+Cover.__index = Cover
+
+function S.roundCover(frame, layer, sublevel)
+  local cover = setmetatable({}, Cover)
+  cover.top = frame:CreateTexture(nil, layer or "ARTWORK", nil, sublevel)
+  cover.top:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+  cover.top:SetPoint("BOTTOMRIGHT", frame, "RIGHT", 0, 0)
+  cover.foot = frame:CreateTexture(nil, layer or "ARTWORK", nil, sublevel)
+  cover.foot:SetPoint("TOPLEFT", frame, "LEFT", 0, 0)
+  cover.foot:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+  S.roundTexture(frame, cover.top, "top")
+  S.roundTexture(frame, cover.foot, "bottom")
+  return cover
+end
+
+function Cover:SetTexture(file)
+  self.top:SetTexture(file)
+  self.foot:SetTexture(file)
+end
+
+function Cover:GetTexture()
+  return self.top:GetTexture()
+end
+
+function Cover:SetTexCoord(left, right, top, bottom)
+  local middle = (top + bottom) / 2
+  self.top:SetTexCoord(left, right, top, middle)
+  self.foot:SetTexCoord(left, right, middle, bottom)
+end
+
+function Cover:Show()
+  self.top:Show()
+  self.foot:Show()
+end
+
+function Cover:Hide()
+  self.top:Hide()
+  self.foot:Hide()
+end
+
+function Cover:IsShown()
+  return self.top:IsShown()
 end

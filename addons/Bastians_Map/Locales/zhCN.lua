@@ -16,6 +16,8 @@ ns.L:Register("zhCN", {
   ["Auction House"] = "拍卖行",
   ["Inn"] = "旅店",
   ["Flight master"] = "飞行管理员",
+  ["Alliance"] = "联盟",
+  ["Horde"] = "部落",
   ["Stable"] = "兽栏",
   ["and %d more"] = "还有 %d 个",
   ["City & dungeon map"] = "城市与地下城地图",

@@ -299,6 +299,10 @@ Browser.LISTS = {
         sortKey = bandOrder,
       },
     },
+    -- the raids Blizzard announced that the client has no instance of, after the list (RS5)
+    tail = function(entry)
+      return Browser.AnnouncedRows(entry)
+    end,
   },
   {
     type = "spot",
@@ -1904,6 +1908,14 @@ function Browser.ShowList(entry)
         text = S.H.muted .. string.format(L["Loading %d of %d ..."], loaded, #indexes) .. "|r",
       }
     end
+    -- a list's own rows after its records, once they are all there (`tail`: the Dungeons list's
+    -- raids Blizzard announced that the client lacks, data.md "Raid status" RS5)
+    local own = listDef(entry.type)
+    if own and own.tail and loaded >= #indexes then
+      for _, row in ipairs(own.tail(entry) or {}) do
+        shown[#shown + 1] = row
+      end
+    end
     tree:SetRows(shown)
     markSelected(Browser.ShownPage())
     -- the foot says the page and the count (ADR 0058); this line keeps the notes: a list
@@ -1946,6 +1958,50 @@ function Browser.ShowList(entry)
       end,
     })
   end
+end
+
+-- The raids Blizzard announced that the client has no instance of (data.md "Raid status" RS5,
+-- the World pack's `dungeon.announced` from ForeverDB): a group at the end of the Dungeons list, a
+-- row per raid with its day and no page, ForeverDB's credit under them. Only while nothing narrows
+-- the list but Kind "Raid": these raids have no zone, level or name in the search. -> rows or nil.
+function Browser.AnnouncedRows(entry)
+  if entry.filterText or entry.near then
+    return nil
+  end
+  for id, pick in pairs(entry.picks or {}) do
+    local empty = type(pick) == "table" and next(pick) == nil
+    if not empty and not (id == "kind" and pick == "Raid") then
+      return nil
+    end
+  end
+  local service = data()
+  local announced = service and service:Index("dungeon.announced")
+  if type(announced) ~= "table" or #announced == 0 then
+    return nil
+  end
+  local children = {}
+  for i, a in ipairs(announced) do
+    children[#children + 1] = {
+      id = "announced:" .. i,
+      text = tostring(a[1]),
+      value = B.FormatDay(a[2]), -- nil when ForeverDB names no day
+      valueKind = "text",
+      icon = B.UI.IconTexture("treasure"), -- the Dungeons list's own sign (the nav)
+    }
+  end
+  children[#children + 1] = {
+    id = "announced:credit",
+    kind = "para",
+    text = S.H.muted .. L["Data from ForeverDB.net (https://foreverdb.net)"] .. "|r",
+  }
+  return {
+    {
+      id = "announced",
+      group = true,
+      text = L["Announced, not in the game yet"] .. "  " .. S.H.muted .. #announced .. "|r",
+      children = children,
+    },
+  }
 end
 
 -- Whether any row of the list has a zone (ADR 0038: the zone groups).

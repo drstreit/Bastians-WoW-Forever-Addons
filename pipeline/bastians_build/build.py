@@ -229,6 +229,35 @@ def links_counts(result: BuildResult) -> dict:
     }
 
 
+def render_raid_status(world: World) -> list[str]:
+    """Every raid ForeverDB names, with the links a person reads to see what Blizzard wrote
+    (data.md "Raid status" RS2). Nothing without the API's rows."""
+    if not world.raid_status:
+        return []
+    lines = [
+        "## Raid status",
+        "",
+        "From ForeverDB's API (Data from ForeverDB.net, https://foreverdb.net). *Here* is the",
+        "dungeon record's `status.state`; a raid without an id has no instance in the client.",
+        "",
+        "| Raid | Id | ForeverDB says | Here | Opens | Blizzard's post | ForeverDB's page |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    rows = sorted(world.raid_status, key=lambda r: (r["id"] is None, str(r["name"]), r["id"] or 0))
+    for r in rows:
+        cells = [
+            r["name"] or "-",
+            r["id"] if r["id"] is not None else "-",
+            r["word"] or "-",
+            r["state"] or "no field",
+            r["opens"] or "-",
+            r["source"] or "-",
+            r["page"] or "-",
+        ]
+        lines.append("| " + " | ".join(str(c) for c in cells) + " |")
+    return [*lines, ""]
+
+
 def render_links(result: BuildResult) -> list[str]:
     """The edge registry in the report (data.md "The edge registry"): how many links each edge
     stores and what the index of its other direction costs in its pack."""
@@ -350,6 +379,7 @@ def render_report(result: BuildResult) -> str:
         lines += render_steps(result)
     if result.notes:
         lines += ["## Notes", ""] + [f"- {n}" for n in result.notes] + [""]
+    lines += render_raid_status(world)
     if result.ground_truth is not None:
         lines += render_section(result.ground_truth)
     if result.probe_truth is not None:

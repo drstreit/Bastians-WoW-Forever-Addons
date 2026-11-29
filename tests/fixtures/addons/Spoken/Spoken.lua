@@ -90,7 +90,80 @@ function Spoken:GetCaption()
   if not head then
     return nil
   end
-  return { clip = head, progress = self.progress or 0.25, speaking = not self.paused }
+  -- a test sets Spoken.words ({ { text } }), Spoken.timed and Spoken.activeWord for reading along
+  return {
+    clip = head,
+    progress = self.progress or 0.25,
+    speaking = not self.paused,
+    words = self.words,
+    timed = self.timed,
+    activeWord = not self.paused and self.activeWord or nil,
+  }
+end
+
+-- The captions' split (Spoken:SplitCaption): the words of a text with their bytes, by spaces.
+function Spoken:SplitCaption(text)
+  local out = {}
+  for first, word, after in string.gmatch(text or "", "()(%S+)()") do
+    out[#out + 1] = { text = word, first = first, last = after - 1 }
+  end
+  return out
+end
+
+-- WordMarks (Spoken:WordMarks), the shape of Spoken's, its matching made simple: each caption word
+-- goes to the next word of the paragraphs with the same letters.
+local Marks = {}
+function Marks.MarkLinks() end
+local function key(word)
+  return string.lower((string.gsub(word or "", "%p", "")))
+end
+function Marks.Align(words, paragraphs)
+  local map, p, w, found = {}, 1, 0, 0
+  for i, cw in ipairs(words or {}) do
+    local pp, ww, hit = p, w, nil
+    while pp <= #paragraphs and not hit do
+      local list = paragraphs[pp].words
+      for k = ww + 1, #list do
+        if key(list[k].text) == key(cw.text) then
+          hit = { p = pp, w = k }
+          break
+        end
+      end
+      if not hit then
+        pp, ww = pp + 1, 0
+      end
+    end
+    if hit then
+      map[i], p, w, found = hit, hit.p, hit.w, found + 1
+    end
+  end
+  if found == 0 then
+    return nil
+  end
+  return map, { first = 1, last = #paragraphs }
+end
+function Marks.Pick(map, index)
+  if not (index and map[index]) then
+    return nil
+  end
+  local after = map[index + 1]
+  if after and after.p == map[index].p then
+    return index, index + 1
+  end
+  return index
+end
+function Marks.Wrap(text, spans, color)
+  local parts, from = {}, 1
+  for _, span in ipairs(spans) do
+    parts[#parts + 1] = string.sub(text, from, span.first - 1)
+    parts[#parts + 1] = color .. string.sub(text, span.first, span.last) .. "|r"
+    from = span.last + 1
+  end
+  parts[#parts + 1] = string.sub(text, from)
+  return table.concat(parts)
+end
+function Spoken:WordMarks()
+  return Marks
 end
 
 local function remove(clip)

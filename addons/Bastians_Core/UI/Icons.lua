@@ -87,6 +87,7 @@ local KINDS = {
   "back",
   "track",
   "share",
+  "channels", -- every channel, join and leave (Bastian's Chat, 28.11.2026)
   "dock",
   "undock",
   "quiet",
@@ -132,6 +133,40 @@ local KINDS = {
   "class_demonhunter",
   "class_evoker",
   "person",
+  "way_wanderer", -- the setups' signs (ADR 0093): a compass, an open book; No UI is "hide"
+  "way_scholar",
+  -- Bastian's Chat's board (ADR 0094, plan-chat-reboot.md §4): its places, the word rules'
+  -- colours, the class badges on a person's portrait, the favourite's star
+  "chat_inbox",
+  "chat_group",
+  "chat_guild",
+  "chat_all",
+  "chat_people",
+  "chat_game",
+  "chat_nearby",
+  "chat_general",
+  "chat_trade",
+  "chat_lfg",
+  "chat_services",
+  "chat_plus",
+  "star",
+  "sidebar",
+  "chevron",
+  "rule_amber",
+  "rule_red",
+  "rule_slate",
+  "rule_violet",
+  "rule_moss",
+  "rule_gold",
+  "badge_warrior",
+  "badge_paladin",
+  "badge_hunter",
+  "badge_rogue",
+  "badge_priest",
+  "badge_shaman",
+  "badge_mage",
+  "badge_warlock",
+  "badge_druid",
 }
 local PATHS = {}
 local GLYPH_PATHS = {}

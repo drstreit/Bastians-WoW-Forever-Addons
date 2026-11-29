@@ -693,6 +693,18 @@ def _share() -> Shape:  # three nodes joined
     return union(nodes, lines)
 
 
+def _channels() -> Shape:  # every channel: a mast sending to both sides
+    top = circle(32, 27, 5.2)
+    mast = union(
+        capsule(32, 31, 23, 54.5, 3.2),
+        capsule(32, 31, 41, 54.5, 3.2),
+        capsule(27.5, 46, 36.5, 46, 2.6),
+    )
+    waves = union(ring(32, 27, 10.5, 4.2), ring(32, 27, 19, 4.2))
+    sides = union(halfplane(-1, 0, -38), halfplane(1, 0, 26))  # right of x 38, left of x 26
+    return union(top, mast, intersect(waves, sides, halfplane(0, 1, 37)))  # above y 37
+
+
 def _dock() -> Shape:  # two panes side by side
     return union(box(6, 12, 29, 52, 3), box(35, 12, 58, 52, 3))
 
@@ -1042,13 +1054,128 @@ def _class_evoker() -> Shape:  # a dragon's wing: the arm bone, the ribs as groo
     return union(cut(wing, ribs, gap=1.2), capsule(10, 52, 30, 10, 2.6))
 
 
+def _way_wanderer() -> Shape:  # a compass: the Wanderer's setup (ADR 0093)
+    rim = ring(32, 32, 25, 4.5)
+    needle = rotate(polygon([(32, 11), (38.5, 32), (32, 53), (25.5, 32)]), 32, 32, 45)
+    return union(rim, cut(needle, circle(32, 32, 3.2), gap=0.0))
+
+
+def _way_scholar() -> Shape:  # an open book: the Scholar's setup (ADR 0093)
+    left = polygon([(7, 17), (30, 21), (30, 50), (7, 46)])
+    right = polygon([(34, 21), (57, 17), (57, 46), (34, 50)])
+    return union(left, right)
+
+
 def _person() -> Shape:  # a head and shoulders: someone the Messenger knows no class of
     head = circle(32, 21, 11)
     shoulders = intersect(ellipse(32, 58, 22, 20), halfplane(0, 1, 56))
     return union(head, shoulders)
 
 
+# The chat's board (ADR 0094, plan-chat-reboot.md §4; approved on the board 27.11.2026, owner:
+# "these are very good drawings"): the new symbols as drawn for it.
+def _chat_inbox() -> Shape:  # a tray: two slanted walls over a slab with a notch
+    slab = cut(box(8, 33, 56, 54, 4), box(22, 27, 42, 41, 3.5))
+    walls = polyline([(12, 34), (19, 12), (45, 12), (52, 34)], 2.8)
+    return union(slab, walls)
+
+
+def _figure(cx: float, top: float, head: float, width: float, foot: float) -> Shape:
+    """A head, a neck's gap, rounded shoulders cut flat at `foot`."""
+    head_c = circle(cx, top + head, head)
+    sh_top = top + 2 * head + 3.5
+    shoulders = intersect(ellipse(cx, foot + 4, width, foot + 4 - sh_top), halfplane(0, 1, foot))
+    return union(head_c, shoulders)
+
+
+def _chat_group() -> Shape:  # three people, the middle one in front
+    front = _figure(32, 10, 9.5, 18, 56)
+    back = union(_figure(16, 15, 7.5, 11, 52), _figure(48, 15, 7.5, 11, 52))
+    return union(cut(back, front, gap=2.5), front)
+
+
+def _chat_guild() -> Shape:  # a banner on its crossbar, a star cut into it
+    bar = capsule(9, 11, 55, 11, 3)
+    banner = polygon([(16, 14), (48, 14), (48, 55), (32, 45), (16, 55)])
+    return union(bar, cut(banner, star(32, 30, 10, 4.2)))
+
+
+def _chat_general() -> Shape:  # a horn, its mouth to the right, a handle below
+    cone = polygon([(16, 25), (52, 10), (52, 54), (16, 39)])
+    back = box(7, 24, 17, 40, 2.5)
+    handle = capsule(24, 43, 29, 55, 3.4)
+    return union(cone, back, cut(handle, cone, gap=2.0))
+
+
+def _chat_nearby() -> Shape:  # say, yell, emote: a speech bubble with three dots
+    bubble = union(box(7, 10, 57, 44, 9), polygon([(16, 40), (30, 40), (13, 56)]))
+    return cut(bubble, circle(20, 27, 4), circle(32, 27, 4), circle(44, 27, 4))
+
+
+def _star() -> Shape:  # a five-pointed star: a favourite (the board's pip, ADR 0094)
+    return star(32, 34, 27, 11)
+
+
+def _sidebar() -> Shape:  # a window with a pane at its left: the chat board shown or hidden
+    frame = cut(box(6, 12, 58, 52, 5), box(10, 16, 54, 48, 2))
+    return union(frame, capsule(25, 13, 25, 51, 2))
+
+
+def _chevron() -> Shape:  # a thin arrow down: a menu of choices (the board's target chip)
+    return polyline([(13, 23), (32, 42), (51, 23)], 4.5)
+
+
+def _chat_people() -> Shape:  # a person and a lens: find someone
+    # as drawn for the board, one pixel to the left: the lens's handle reached the canvas's air
+    lens = union(ring(41, 40, 9, 4.6), capsule(47.5, 46.5, 56, 55, 3.6))
+    person = _figure(24, 8, 10, 18, 52)
+    return union(cut(person, circle(41, 40, 14)), lens)
+
+
+# the classes of a Forever character (the badges on a person's portrait, chat.md "Portraits")
+CHAT_CLASSES = (
+    "warrior",
+    "paladin",
+    "hunter",
+    "rogue",
+    "priest",
+    "shaman",
+    "mage",
+    "warlock",
+    "druid",
+)
+# the word rules' six colours (plan-chat-reboot.md §4; the theme's tokens ruleAmber ... ruleGold)
+RULE_COLOURS = {
+    "amber": "#e0955f",
+    "red": "#e0706a",
+    "slate": "#9fb2bd",
+    "violet": "#b79bd6",
+    "moss": "#9fb36a",
+    "gold": "#e2b34f",
+}
+# the game's default class colours (RAID_CLASS_COLORS of the retail family, chat.md "Portraits")
+CLASS_COLOURS = {
+    "warrior": "#C69B6D",
+    "paladin": "#F48CBA",
+    "hunter": "#AAD372",
+    "rogue": "#FFF468",
+    "priest": "#FFFFFF",
+    "shaman": "#0070DD",
+    "mage": "#3FC7EB",
+    "warlock": "#8788EE",
+    "druid": "#FF7C0A",
+}
+
+
+def _hex(colour: str) -> tuple[float, float, float]:
+    """A colour "#rrggbb" as 0..1, as the board's tiles were made (.local/chat-art)."""
+    r, g, b = (int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    return r, g, b
+
+
 GLYPHS: dict[str, tuple[Callable[[], Shape], str]] = {
+    "way_wanderer": (_way_wanderer, "the Wanderer's setup: a compass (ADR 0093)"),
+    "way_scholar": (_way_scholar, "the Scholar's setup: an open book (ADR 0093)"),
     "quest": (_quest, "available quest"),
     "questActive": (_quest_active, "quest in the log; Track"),
     "done": (_done, "done"),
@@ -1120,6 +1247,7 @@ GLYPHS: dict[str, tuple[Callable[[], Shape], str]] = {
     "back": (_back, "back"),
     "track": (_track, "track a quest"),
     "share": (_share, "share with the group"),
+    "channels": (_channels, "every channel here and the player's own: join and leave"),
     "dock": (_dock, "dock two windows"),
     "undock": (_undock, "undock, own window"),
     "quiet": (_quiet, "quiet a tab"),
@@ -1167,6 +1295,33 @@ GLYPHS: dict[str, tuple[Callable[[], Shape], str]] = {
     "class_demonhunter": (_class_demonhunter, "a demon hunter"),
     "class_evoker": (_class_evoker, "an evoker"),
     "person": (_person, "a person whose class is not known"),
+    # the chat's board (ADR 0094, plan-chat-reboot.md §4): a reused symbol gets a kind of its own,
+    # so its tile carries the chat's colour
+    "chat_inbox": (_chat_inbox, "the chat's Inbox: a tray"),
+    "chat_group": (_chat_group, "the chat's Group: three people, the middle one in front"),
+    "chat_guild": (_chat_guild, "the chat's Guild: a banner with a star"),
+    "chat_all": (_layers, "the chat's All: every line"),
+    "chat_people": (_chat_people, "the chat's People: a person and a lens, the finder"),
+    "chat_game": (_mob, "the chat's Game: the game's own lines"),
+    "chat_nearby": (_chat_nearby, "the chat's Nearby: say, yell, emote"),
+    "chat_general": (_chat_general, "the chat's General: a horn"),
+    "chat_trade": (_gold, "the chat's Trade"),
+    "chat_lfg": (_invite, "the chat's LFG"),
+    "chat_services": (_repair, "the chat's Services"),
+    "chat_plus": (_plus, "the chat's +: a new word rule"),
+    "star": (_star, "a favourite: the star on a person's tile"),
+    "sidebar": (_sidebar, "the chat's board shown or hidden (its head's first button)"),
+    "chevron": (_chevron, "a menu of choices: the chat's target chip"),
+    **{f"rule_{c}": (_track, f"a word rule's tile, {c}") for c in RULE_COLOURS},
+    "badge_warrior": (_class_warrior, "the warrior's badge on a person's portrait"),
+    "badge_paladin": (_class_paladin, "the paladin's badge on a person's portrait"),
+    "badge_hunter": (_class_hunter, "the hunter's badge on a person's portrait"),
+    "badge_rogue": (_class_rogue, "the rogue's badge on a person's portrait"),
+    "badge_priest": (_class_priest, "the priest's badge on a person's portrait"),
+    "badge_shaman": (_class_shaman, "the shaman's badge on a person's portrait"),
+    "badge_mage": (_class_mage, "the mage's badge on a person's portrait"),
+    "badge_warlock": (_class_warlock, "the warlock's badge on a person's portrait"),
+    "badge_druid": (_class_druid, "the druid's badge on a person's portrait"),
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -1179,7 +1334,7 @@ TILE_SCALE = 0.66  # the symbol's size on the tile
 TILE_EDGE = 3.0  # pixels of the bright edge
 # the kinds on a round tile instead of the rounded square: the voice line's play and stop
 #
-ROUND_TILES = frozenset({"voice_play", "voice_stop"})
+ROUND_TILES = frozenset({"voice_play", "voice_stop", *(f"badge_{c}" for c in CHAT_CLASSES)})
 
 # category colours (0..1), close to the addon icons: quests gold, map green, route blue, ...
 _GOLD, _AMBER = (0.93, 0.72, 0.18), (0.96, 0.55, 0.20)
@@ -1247,6 +1402,22 @@ TILE_COLOR: dict[str, tuple[float, float, float]] = {
     "flame": _AMBER,
     "flame_heart": _AMBER,
     "flame_ring": _AMBER,
+    # the chat's board (plan-chat-reboot.md §4)
+    "chat_inbox": _GOLD,
+    "chat_group": _BLUE,
+    "chat_guild": _GREEN,
+    "chat_all": _GREY,
+    "chat_people": _PINK,
+    "chat_game": _RED,
+    "chat_nearby": _GREY,
+    "chat_general": _AMBER,
+    "chat_trade": _BROWN,
+    "chat_lfg": _PURPLE,
+    "chat_services": _TEAL,
+    "chat_plus": _GREY,
+    "star": _GOLD,
+    **{f"rule_{c}": _hex(colour) for c, colour in RULE_COLOURS.items()},
+    **{f"badge_{c}": _hex(CLASS_COLOURS[c]) for c in CHAT_CLASSES},
 }
 
 

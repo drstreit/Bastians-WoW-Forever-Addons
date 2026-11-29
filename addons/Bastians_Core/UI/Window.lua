@@ -155,27 +155,201 @@ local function watchGestures(win, gestures)
   end
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Moved and sized by the cursor (, Bastian's Chat's board: "when I touch
+-- it, the window jumps in the middle of the screen and gets larger ... it jumps at the top of the
+-- screen and stays there"). The probe's drags of that day (`/bprobe resize`): at the client's
+-- first size step after StartSizing the board's window grew 430 to 720 units wider and jumped in
+-- height while the cursor stood on the grip; the clamp to the screen then pushed it up until it
+-- was nearly the screen's height and could not move down. No code of ours set the size (the probe
+-- hooks every setter of the frame), and the same call followed the cursor on 17.11 and on every
+-- other window. Since then a window follows the cursor's way since the button went down, inside
+-- its resize bounds and the screen; the client's StartMoving, StartSizing and StopMovingOrSizing
+-- are not used, and a window is never "user placed" (the client kept such a frame in its layout
+-- cache, placed it from there at login and anchored it at its nearest point after every move).
+-- ---------------------------------------------------------------------------------------------
+
+local tracker = CreateFrame("Frame") -- has an OnUpdate only while a window is moved or sized
+local held -- { win, kind = "move" | "size", x, y (the cursor), left, top, right, w, h, edge }
+
+-- The cursor in a frame's units (GetCursorPosition is in the screen's, measured on Forever
+-- 28.11.2026 by the probe's drags: it follows the window's edges divided by the effective scale).
+local function cursorIn(frame)
+  local x, y = GetCursorPosition()
+  local s = frame:GetEffectiveScale() or 1
+  s = s > 0 and s or 1
+  return (x or 0) / s, (y or 0) / s
+end
+
+-- The screen's width and height in a frame's units.
+local function screenIn(frame)
+  local s, u = frame:GetEffectiveScale() or 1, UIParent:GetEffectiveScale() or 1
+  local k = s > 0 and u / s or 1
+  return (UIParent:GetWidth() or 0) * k, (UIParent:GetHeight() or 0) * k
+end
+
+local function between(v, lo, hi)
+  return math.max(lo, math.min(math.max(lo, hi), v))
+end
+
+-- The window's resize bounds; a missing or zero maximum is no maximum.
+local function boundsOf(win)
+  local f, opts = win.frame, win.opts
+  local minW, minH, maxW, maxH
+  if f.GetResizeBounds then
+    minW, minH, maxW, maxH = f:GetResizeBounds()
+  end
+  minW = tonumber(minW) or opts.minWidth or DEFAULTS.minWidth
+  minH = tonumber(minH) or opts.minHeight or DEFAULTS.minHeight
+  maxW, maxH = tonumber(maxW), tonumber(maxH)
+  return minW, minH, (maxW and maxW > 0) and maxW or math.huge, (maxH and maxH > 0) and maxH or math.huge
+end
+
+local function moveStep(h)
+  local f = h.win.frame
+  local cx, cy = cursorIn(f)
+  local sw, sh = screenIn(f)
+  local w, ht = f:GetWidth() or 0, f:GetHeight() or 0
+  local left = between(h.left + cx - h.x, 0, sw - w)
+  local top = between(h.top + cy - h.y, ht, sh)
+  if left ~= h.atLeft or top ~= h.atTop then
+    h.atLeft, h.atTop = left, top
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+  end
+end
+
+local function sizeStep(h)
+  local f = h.win.frame
+  local cx, cy = cursorIn(f)
+  local dx, dy = cx - h.x, cy - h.y
+  local minW, minH, maxW, maxH = boundsOf(h.win)
+  local sw = screenIn(f)
+  local w
+  local ht = f:GetHeight() or 0
+  if h.edge == "LEFT" then -- a follower at its leader's left grows to the left
+    w = between(h.w - dx, minW, math.min(maxW, h.right))
+  elseif h.edge == "RIGHT" then -- a follower at its leader's right: the width only
+    w = between(h.w + dx, minW, math.min(maxW, sw - h.left))
+  else
+    w = between(h.w + dx, minW, math.min(maxW, sw - h.left))
+    ht = between(h.h - dy, minH, math.min(maxH, h.top))
+  end
+  if math.abs(w - (f:GetWidth() or 0)) > 0.01 or math.abs(ht - (f:GetHeight() or 0)) > 0.01 then
+    f:SetSize(w, ht)
+  end
+end
+
+local function track()
+  local h = held
+  if not h then
+    tracker:SetScript("OnUpdate", nil)
+    return
+  end
+  if IsMouseButtonDown("LeftButton") then
+    h.seenDown = true
+  elseif h.seenDown then
+    return Window.EndHeld() -- the button went up where no script of ours heard it
+  end
+  if h.kind == "move" then
+    moveStep(h)
+  else
+    sizeStep(h)
+  end
+end
+
+-- The move starts from where the window is seen, anchored there, and stays on the screen (owner,
+-- Forever 07.11.2026: "when I click in the top bar to move it, it jumps out of the top border of
+-- the screen and my mouse is in the middle").
+function Window:BeginMove()
+  if self.db.locked then
+    return -- locked in place
+  end
+  if held then
+    Window.EndHeld()
+  end
+  if self.dock then
+    self:Undock(true) -- dragging a docked window away undocks it, where it stands
+  end
+  self:AnchorAtSight()
+  local f = self.frame
+  local x, y = cursorIn(f)
+  held = { win = self, kind = "move", x = x, y = y, left = f:GetLeft() or 0, top = f:GetTop() or 0 }
+  tracker:SetScript("OnUpdate", track)
+end
+
+-- The grip: the bottom right corner follows the cursor; a docked window keeps its partner's height
+-- and changes its width only, so the pair stays docked.
+function Window:BeginSize()
+  if held then
+    Window.EndHeld()
+  end
+  local f, d = self.frame, self.dock
+  self.sizing = true
+  -- a window still at the screen's centre (never moved) is anchored at its top left first: a
+  -- centre-anchored frame grows from both sides ("the window jumps to a
+  -- large size, then can be scaled")
+  if not d and not self.full and f:GetPoint(1) ~= "TOPLEFT" then
+    self:AnchorAtSight()
+  end
+  local x, y = cursorIn(f)
+  held = {
+    win = self,
+    kind = "size",
+    x = x,
+    y = y,
+    w = f:GetWidth() or 0,
+    h = f:GetHeight() or 0,
+    left = f:GetLeft() or 0,
+    top = f:GetTop() or 0,
+    right = f:GetRight() or 0,
+    edge = d and (d.side == "left" and "LEFT" or "RIGHT") or "BOTTOMRIGHT",
+  }
+  self.sizingEdge = held.edge
+  tracker:SetScript("OnUpdate", track)
+end
+
+-- The move or the size ends: the place kept; after a size the content's full refresh and the
+-- followers' (the window's own and a held one; nothing when none is held).
+function Window.EndHeld(win)
+  local h = held
+  if not h or (win and h.win ~= win) then
+    return
+  end
+  held = nil
+  tracker:SetScript("OnUpdate", nil)
+  local w = h.win
+  if h.kind == "move" then
+    w.dodged = nil -- moved by hand: this is its place now, nothing to restore
+    w:SavePlace()
+    return
+  end
+  w.sizing = nil
+  w:SavePlace()
+  if w.opts.onResize then
+    w.opts.onResize(w, false)
+  end
+  w:SizeFollowers(false) -- the followers' final full refresh
+end
+
+-- The window moved or sized now, if one is: "move", "size" or nil.
+function Window:Held()
+  return held ~= nil and held.win == self and held.kind or nil
+end
+
 local function draggable(region, win)
   region:EnableMouse(true)
   region:RegisterForDrag("LeftButton")
   region:SetScript("OnDragStart", function()
-    if win.db.locked then
-      return -- locked in place
-    end
-    if win.dock then
-      win:Undock(true) -- dragging a docked window away undocks it, where it stands
-    end
-    -- The move starts from where the window is seen, anchored there, and stays on the screen
-    -- ("when I click in the top bar to move it, it jumps out of the top
-    -- border of the screen and my mouse is in the middle"). The clamp used to be lifted for the
-    -- move: a window whose anchor lay beyond the screen edge, shown clamped, then jumped to it.
-    win:AnchorAtSight()
-    win.frame:StartMoving()
+    win:BeginMove()
   end)
   region:SetScript("OnDragStop", function()
-    win.frame:StopMovingOrSizing()
-    win.dodged = nil -- moved by hand: this is its place now, nothing to restore
-    win:SavePlace()
+    if held and held.win == win and held.kind == "move" then
+      Window.EndHeld(win)
+    elseif not held then
+      win.dodged = nil -- a stop without its start (a locked window's, a script's): the place kept
+      win:SavePlace()
+    end
   end)
 end
 
@@ -184,12 +358,14 @@ end
 --         other window, Window.TOP_STRATA), head ("tall" | "low", the default), bareHead (a low
 --         head that carries nothing: no band in the game's frame), mark (the home mark's
 --         texture), portrait (the round picture of the game's frame), onHome(win) with homeTip
---         (a click on the mark or the portrait) }
+--         (a click on the mark or the portrait), dodge (false: stays where it is when a game panel
+--         opens over it, as the game's chat does; the chat's windows, which lie under the panels) }
 function B.UI.Window(name, opts)
   opts = opts or {}
   local db = opts.db or {}
   local frame = CreateFrame("Frame", name, UIParent)
   local win = setmetatable({ frame = frame, name = name, db = db, opts = opts }, Window)
+  win.stays = opts.dodge == false -- never steps aside for a game panel (Window.Dodge)
   -- a window of its own palette (the settings, always the WoW look): its widgets ask it (S.Tok)
   frame.palette = opts.palette
 
@@ -200,6 +376,10 @@ function B.UI.Window(name, opts)
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
   frame:SetResizable(true)
+  -- never in the client's layout cache: its place is ours (Window:BeginMove, 28.11.2026)
+  if frame.SetUserPlaced then
+    frame:SetUserPlaced(false)
+  end
   resizeBounds(frame, opts)
   S.panel(frame)
   frame:EnableMouse(true)
@@ -214,6 +394,7 @@ function B.UI.Window(name, opts)
     end
   end)
   frame:SetScript("OnHide", function()
+    Window.EndHeld(win) -- hidden while moved or sized: the place kept as it stands
     if opts.onHide then
       opts.onHide(win)
     end
@@ -354,28 +535,12 @@ function B.UI.Window(name, opts)
   local gripTex = S.fill(grip, S.C.accent, "OVERLAY")
   gripTex:SetAlpha(0.5)
   grip:SetScript("OnMouseDown", function()
-    win.sizing = true
-    -- a docked window keeps its partner's height: the grip changes its width only, and the
-    -- pair stays docked
-    local d = win.dock
-    -- a window still at the screen's centre (never moved) is anchored at its top left first: the
-    -- client sizes a centre-anchored frame from both sides and it jumped (owner, retail
-    -- 02.11.2026: "the window jumps to a large size, then can be scaled")
-    local left, top = frame:GetLeft(), frame:GetTop()
-    if not d and not win.full and left and top and frame:GetPoint(1) ~= "TOPLEFT" then
-      frame:ClearAllPoints()
-      frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
-    end
-    frame:StartSizing(d and (d.side == "left" and "LEFT" or "RIGHT") or "BOTTOMRIGHT")
+    win:BeginSize()
   end)
   grip:SetScript("OnMouseUp", function()
-    frame:StopMovingOrSizing()
-    win.sizing = nil
-    win:SavePlace()
-    if opts.onResize then
-      opts.onResize(win, false)
+    if held and held.win == win and held.kind == "size" then
+      Window.EndHeld(win)
     end
-    win:SizeFollowers(false) -- the followers' final full refresh
   end)
   win.grip = grip
   if opts.lockable then
@@ -1021,7 +1186,9 @@ function Window:SetPreset(values)
 end
 
 function Window:ApplyChrome()
-  local on = (self.opts.gameFrames or self:Skin("gameFrames") == true) and self:Chrome() ~= nil
+  local on = not self.stripless
+    and (self.opts.gameFrames or self:Skin("gameFrames") == true)
+    and self:Chrome() ~= nil
   if self.chrome then
     self.chrome:SetShown(on)
     self.ground:SetShown(on)
@@ -1032,26 +1199,48 @@ function Window:ApplyChrome()
   self.gameFramed = on
   local head, frame, H = self.head, self.frame, self.headSpec
   local bare = on and self:IsBare()
+  local side = self.asideW or 0 -- the aside's column (SetAside) left of the head and the content
   head:ClearAllPoints()
   self.content:ClearAllPoints()
+  if self.aside then
+    self.aside:ClearAllPoints()
+  end
   if on then
     -- a tall head (or a low one whose portrait the client keeps) starts right of the ring
     local ring = self.headKind == "tall" or not self.portraitGone
-    local left = ring and Window.PORTRAIT_X or Window.CHROME_SIDE
+    local left = math.max(ring and Window.PORTRAIT_X or Window.CHROME_SIDE, Window.CHROME_SIDE + side)
     head:SetPoint("TOPLEFT", frame, "TOPLEFT", left, -Window.CHROME_TITLE)
     head:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -Window.CHROME_SIDE, -Window.CHROME_TITLE)
-    self.content:SetPoint("TOPLEFT", frame, "TOPLEFT", Window.CHROME_SIDE, -self:ChromeTop())
+    self.content:SetPoint("TOPLEFT", frame, "TOPLEFT", Window.CHROME_SIDE + side, -self:ChromeTop())
     self.content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -Window.CHROME_SIDE, Window.CHROME_SIDE)
-    -- the band under the strip, down to the head's foot; none for a bare head
+    -- the band under the strip, down to the head's foot; none for a bare head. With an aside it
+    -- starts at the aside's right edge (the template's ground starts a unit above the strip's foot)
     local band = self.ground.band
+    band:ClearAllPoints()
+    if self.aside and side > 0 then
+      self.aside:SetPoint("TOPLEFT", frame, "TOPLEFT", Window.CHROME_SIDE, -Window.CHROME_TITLE)
+      self.aside:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", Window.CHROME_SIDE, Window.CHROME_SIDE)
+      band:SetPoint("TOPLEFT", self.aside, "TOPRIGHT", 0, Window.CHROME_TITLE - Window.GROUND_TOP)
+    else
+      band:SetPoint("TOPLEFT", self.ground, "TOPLEFT", 0, 0)
+    end
+    band:SetPoint("TOPRIGHT", self.ground, "TOPRIGHT", 0, 0)
     band:SetShown(not bare)
     band:SetHeight(math.max(1, self.headH + Window.CHROME_TITLE - Window.GROUND_TOP))
   else
-    head:SetPoint("TOPLEFT", 1, -1)
+    head:SetPoint("TOPLEFT", 1 + side, -1)
     head:SetPoint("TOPRIGHT", -1, -1)
     self.content:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, 0)
     self.content:SetPoint("BOTTOMRIGHT", -1, 1)
+    if self.aside and side > 0 then
+      self.aside:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+      self.aside:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
+    end
     self.framed = nil -- ApplyFrame places them again
+  end
+  if self.aside then
+    self.aside:SetWidth(math.max(1, side))
+    self.aside:SetShown(side > 0)
   end
   head:SetHeight(self.headH)
   head:SetShown(not bare)
@@ -1059,6 +1248,10 @@ function Window:ApplyChrome()
   -- button closes; the look's own edge, ground and head ground rest
   for _, part in ipairs({ frame.bg, frame.edges, head.bg, head.rule, self.title, self.close, self.mark }) do
     S.showPart(part, not on)
+  end
+  if self.stripless then
+    S.showPart(self.title, false) -- the app's head carries what the window is (SetStripless)
+    S.showPart(self.mark, false)
   end
   -- the window's own pictograms end at the head's right edge, where the close stood; on a bare
   -- head they stand on the game's strip, left of its close button
@@ -1084,6 +1277,42 @@ function Window:ApplyChrome()
   return on
 end
 
+-- A window without the game's title strip (, Bastian's Chat's board:
+-- "remove the 'Bastian Chat' - that is pixel wasted - remove the full row"): off the game's frame
+-- (its strip is part of the frame's art), the head without the home mark and the name, so the
+-- app's own parts start at the head's padding; the window's own pictograms (close, options, lock)
+-- stay at the head's right, and the head still drags the window. `on` false gives it back.
+function Window:SetStripless(on)
+  on = on == true
+  if (self.stripless == true) == on then
+    return
+  end
+  self.stripless = on
+  self.gameFramed = nil -- ApplyChrome anchors the head, the content and the band again
+  self.framed = nil
+  self:ApplyLook()
+end
+
+-- A column of the window's own left of the head and the content, the full height under the
+-- game's title strip (off the game's frame: under the window's top edge): Bastian's Chat's board
+-- beside its head and lines (ADR 0094). `width` in px; 0 gives the room back. Returns the
+-- column's frame (`win.aside`, the app paints it), nil at 0.
+function Window:SetAside(width)
+  width = math.max(0, math.floor((tonumber(width) or 0) + 0.5))
+  if width > 0 and not self.aside then
+    local aside = CreateFrame("Frame", nil, self.frame)
+    aside:SetFrameLevel((self.frame:GetFrameLevel() or 1) + 2)
+    aside:Hide()
+    self.aside = aside
+  end
+  if (self.asideW or 0) ~= width then
+    self.asideW = width
+    self.gameFramed = nil -- ApplyChrome anchors the head, the content and the band again
+    self:ApplyLook() -- the frame again, then the media (a LibSharedMedia border stays hidden)
+  end
+  return width > 0 and self.aside or nil
+end
+
 -- Off the game's frame, the look's own edge (ADR 0084 decision 4: 1 unit, the theme's corners)
 -- and the grip in the corner. ~~The game's dialog border over the edge (`skinFrames`, ADR 0034)~~
 -- (until 20.11.2026: `gameFrames` is the one switch).
@@ -1103,6 +1332,25 @@ function B.UI.ApplyWindowLook()
   for _, win in pairs(B.UI.Windows) do
     win:ApplyLook()
   end
+end
+
+-- The round portrait of a tall head in the game's frame shows a unit's face (the quest window's
+-- speaker), or the app's icon again for nil. -> true when the face shows; false off the game's
+-- frame, which has no portrait.
+function Window:SetFace(unit)
+  local chrome = self.gameFramed and self.headKind == "tall" and self.chrome or nil
+  if not chrome then
+    return false
+  end
+  if unit and B.Compat.GameWindowFace(chrome, unit) then
+    self.face = unit
+    return true
+  end
+  if self.face then
+    chrome:SetPortraitToAsset(self:PortraitIcon())
+    self.face = nil
+  end
+  return false
 end
 
 function Window:SetTitle(text)
@@ -1153,6 +1401,9 @@ end
 -- game's frame; in it (the strip carries the name) where the head's parts start.
 function Window:NameStart()
   local H = self.headSpec
+  if self.stripless then
+    return H.pad
+  end
   if self.gameFramed then
     return self.headKind == "tall" and 4 or H.pad
   end
@@ -1170,6 +1421,9 @@ end
 -- head starts right of the ring already).
 function Window:HeadStart()
   local H = self.headSpec
+  if self.stripless then
+    return H.pad
+  end
   if self.gameFramed then
     return self.headKind == "tall" and 4 or H.pad
   end
@@ -1296,7 +1550,7 @@ function Window.Dodge()
   end
   for _, win in pairs(B.UI.Windows) do
     local f = win.frame
-    if f:IsShown() and not win.dock and not win.full and not win.dodged then
+    if f:IsShown() and not win.dock and not win.full and not win.dodged and not win.stays then
       for _, panel in ipairs(panels) do
         if overlaps(f, panel) then
           local points = {}

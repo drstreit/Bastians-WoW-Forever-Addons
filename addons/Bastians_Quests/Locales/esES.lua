@@ -419,6 +419,100 @@ local strings = {
   ["Route to the giver"] = "Ruta al dador de la misión",
   ["Close My quests"] = "Cerrar Mis misiones",
   ["The game's own tracker comes back. The Quests minimap button or /bq tracker opens My quests again."] = "Vuelve el seguimiento de misiones del juego. El botón de Misiones del minimapa o /bq tracker abre Mis misiones de nuevo.",
+  -- the quest window (ADR 0091, 25.11.2026)
+  ["%d %s short: the game does not take it yet."] = "Faltan %d %s: el juego aún no lo acepta.",
+  ["%s: %d needed"] = "%s: se necesitan %d",
+  ["%s: %d of %d in your bags"] = "%s: %d de %d en tus bolsas",
+  ["%s: %d of %d in your bags, %d short"] = "%s: %d de %d en tus bolsas, faltan %d",
+  ["Accept"] = "Aceptar",
+  ["Alt"] = "Alt",
+  ["Choose a reward first"] = "Elige primero una recompensa",
+  ["Choose one"] = "Elige una",
+  ["Continue"] = "Continuar",
+  ["Ctrl"] = "Ctrl",
+  ["Farewell"] = "Adiós",
+  ["Hold to keep the game's window this talk"] = "Mantén para conservar la ventana del juego en esta conversación", -- luacheck: ignore 631
+  ["Not now"] = "Ahora no",
+  ["Ready to hand in"] = "Lista para entregar",
+  ["Reward %d"] = "Recompensa %d",
+  ["Shift"] = "Mayús",
+  ["Shows the game's own quest window for this talk."] = "Muestra la ventana de misiones del juego en esta conversación.", -- luacheck: ignore 631
+  ["Talking to someone with a quest shows this window in place of the game's: the speaker, the quest on paper, and buttons that press the game's own."] = "Al hablar con alguien que tiene una misión, esta ventana ocupa el lugar de la del juego: el interlocutor, la misión sobre papel y botones que pulsan los del juego.", -- luacheck: ignore 631
+  ["The auction house: %s each, %s for what is missing"] = "La casa de subastas: %s cada uno, %s por lo que falta", -- luacheck: ignore 631
+  ["The game does not take this yet"] = "El juego aún no lo acepta",
+  ["The game's window"] = "La ventana del juego",
+  ["The quest window"] = "La ventana de misiones",
+  ["The quest's text is still running: the game takes Accept when it is done."] = "El texto de la misión aún se está mostrando: el juego admite Aceptar cuando termina.", -- luacheck: ignore 631
+  ["You chose %s"] = "Has elegido %s",
+  ["a group quest"] = "una misión de grupo",
+  ["above your level"] = "por encima de tu nivel",
+  ["below your level"] = "por debajo de tu nivel",
+  ["fits you"] = "te conviene",
+  ["level %d"] = "nivel %d",
+  ["your log is full"] = "tu registro está lleno",
+  -- the quest window: take all that fit, the next step, best for you (QW5 to QW7, 26.11.2026)
+  ["Take all that fit"] = "Aceptar todas las que encajan",
+  ["Accept and route there"] = "Aceptar y trazar la ruta",
+  ["Hand in and take the next step"] = "Entregar y tomar el siguiente paso",
+  ["Stopped at a reward choice: choose one."] = "Detenido en una elección de recompensa: elige una.",
+  ["Stopped: the game does not take this hand-in yet."] = "Detenido: el juego aún no acepta esta entrega.",
+  ["Stopped: the game showed a page that was not next."] = "Detenido: el juego mostró una página inesperada.",
+  ["Stopped: you held the key that keeps the game's window."] = "Detenido: mantuviste la tecla que conserva la ventana del juego.", -- luacheck: ignore 631
+  ["Hand in %d, then take %d"] = "Entregar %d, luego aceptar %d",
+  ["Hand in %d"] = "Entregar %d",
+  ["Take %d"] = "Aceptar %d",
+  ["Taking the quests, page by page. Any button of yours stops it."] = "Aceptando las misiones página a página. Cualquier botón tuyo lo detiene.", -- luacheck: ignore 631
+  ["Your quest log: %d of %d"] = "Tu registro de misiones: %d de %d",
+  ["Your quest log: %d quests"] = "Tu registro de misiones: %d misiones",
+  ["Best for you"] = "Lo mejor para ti",
+  ["you cannot use it"] = "no puedes usarlo",
+  ["auction house unknown"] = "casa de subastas desconocida",
+  ["Next from them: %s"] = "Lo siguiente con ellos: %s",
+  -- the quest window: where the rest can come from (QW4, 26.11.2026)
+  ["%d min old"] = "de hace %d min",
+  ["%d h old"] = "de hace %d h",
+  ["%d days old"] = "de hace %d días",
+  ["read %d min ago"] = "leído hace %d min",
+  ["read %d h ago"] = "leído hace %d h",
+  ["read %d days ago"] = "leído hace %d días",
+  ["bags %d"] = "bolsas %d",
+  ["bank %d"] = "banco %d",
+  ["mail %d"] = "correo %d",
+  ["not by mail: another realm or side"] = "no por correo: otro reino u otra facción",
+  ["The auction house: %s each"] = "La casa de subastas: %s cada uno",
+  ["Dropped by %s"] = "Lo suelta %s",
+  ["level %s"] = "nivel %s",
+  ["odds unknown"] = "probabilidad desconocida",
+  ["Where the rest can come from"] = "De dónde puede venir el resto",
+  ["Where to get it is not known."] = "No se sabe dónde conseguirlo.",
+  -- the quest window: the offer's droppers and small map (QW6, 26.11.2026)
+  ["%s, dropped by"] = "%s, lo sueltan",
+  ["Where"] = "Dónde",
+  ["Where is not known"] = "No se sabe dónde",
+  -- the quest window: the voice control (QW8, 26.11.2026)
+  ["Play or pause the page's line"] = "Reproducir o pausar el texto de la página",
+  ["Play the page's line"] = "Reproducir el texto de la página",
+  ["Spoken reads"] = "Spoken lee",
+  ["The game's voice reads"] = "La voz del juego lee",
+  -- the quest window: the speaker's tools, the docked form (26.11.2026)
+  ["Map"] = "Mapa",
+  ["Their page"] = "Su página",
+  ["Note"] = "Nota",
+  ["This step is new to us. The game's window has the buttons."] = "Este paso es nuevo para nosotros. La ventana del juego tiene los botones.", -- luacheck: ignore 631
+  ["The game's window, as you asked. Its buttons act; here is who you talk to."] = "La ventana del juego, como pediste. Sus botones actúan; aquí ves con quién hablas.", -- luacheck: ignore 631
+  ["In a fight the game's window stays. Its buttons act."] = "En combate se queda la ventana del juego. Sus botones actúan.", -- luacheck: ignore 631
+  ["Our window ran into an error: the game's window has the buttons."] = "Nuestra ventana tuvo un error: la ventana del juego tiene los botones.", -- luacheck: ignore 631
+  -- the quest window as the board draws it
+  ["ends with %s"] = "termina con %s",
+  ["Your task"] = "Tu tarea",
+  ["You get"] = "Recibes",
+  ["one of %d: %s"] = "uno de %d: %s",
+  ["%d of %d"] = "%d de %d",
+  ["%s in your bags, %d short"] = "%s en tus bolsas, faltan %d",
+  ["%s in your bags"] = "%s en tus bolsas",
+  ["And always: %s"] = "Y siempre: %s",
+  ["Next from them"] = "Lo siguiente con ellos",
+  ["Quest giver"] = "Dador de misiones",
 }
 ns.L:Register("esES", strings)
 ns.L:Register("esMX", strings)

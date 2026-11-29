@@ -167,14 +167,18 @@ local miniCard -- one frame, made on the first hover (the map is shown then)
 Pins.CARD_W = 260 -- the mini-card's width; its lines wrap to three at most
 
 -- The lines a text takes on the card: the client's measure when it has one, else an estimate.
-function Pins.CardLines(fs, text)
+-- `size` is the font's (11 for the lines, NAME_SIZE for the name), `most` the lines it may take.
+Pins.NAME_SIZE, Pins.NAME_LINES = 13, 2 -- the name wraps to two lines (
+-- "Delfrum Flintbeard (Journeyman Blacksmith)" ran into the line under it)
+function Pins.CardLines(fs, text, size, most)
+  size, most = size or 11, most or 3
   local h = fs.GetStringHeight and fs:GetStringHeight() or 0
   if h and h > 0 then
-    return math.min(3, math.max(1, math.floor(h / 12 + 0.5)))
+    return math.min(most, math.max(1, math.floor(h / (size + 1) + 0.5)))
   end
   local plain = string.gsub(string.gsub(text or "", "|c%x%x%x%x%x%x%x%x", ""), "|r", "")
-  local chars = math.floor((Pins.CARD_W - 16) / 5.5)
-  return math.min(3, math.max(1, math.ceil(#plain / chars)))
+  local chars = math.floor((Pins.CARD_W - 16) / (size * 0.5))
+  return math.min(most, math.max(1, math.ceil(#plain / chars)))
 end
 
 local function miniCardFrame()
@@ -185,10 +189,13 @@ local function miniCardFrame()
   f:SetFrameStrata("TOOLTIP")
   f:SetWidth(Pins.CARD_W)
   S.panel(f, S.C.panel)
-  f.name = S.text(f, 13, S.C.accent)
+  f.name = S.text(f, Pins.NAME_SIZE, S.C.accent)
   f.name:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6)
   f.name:SetPoint("RIGHT", f, "RIGHT", -8, 0)
   f.name:SetJustifyH("LEFT")
+  f.name:SetJustifyV("TOP")
+  f.name:SetWordWrap(true)
+  f.name:SetMaxLines(Pins.NAME_LINES)
   f.rows = {}
   for i = 1, 16 do
     local fs = S.text(f, 11, S.C.dim)
@@ -224,7 +231,9 @@ local function showMiniCard(frame, data)
   f.name:SetText(data.name or "?")
   local nc = S.C[data.nameColor or "accent"] or S.C.accent
   f.name:SetTextColor(nc[1], nc[2], nc[3], 1)
-  local y = 6 + 17
+  -- the lines start under the name, one line or two (17 = one line of the name and its gap)
+  local y = 6 + 17 + (Pins.CardLines(f.name, data.name, Pins.NAME_SIZE, Pins.NAME_LINES) - 1) * 15
+  f.nameLines = (y - 23) / 15 + 1
   local n = 0
   local function line(text, color, size)
     if not text or text == "" then

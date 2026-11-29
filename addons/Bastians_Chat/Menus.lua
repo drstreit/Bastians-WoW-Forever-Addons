@@ -40,7 +40,7 @@ function Menus.LineText(item)
   end
   if item.kind == "ledger" then
     return Model.Strip(ns.Rows.LedgerText(item))
-  elseif item.kind == "run" then
+  elseif item.kind == "run" or item.kind == "brun" then
     local out = {}
     for _, text in ipairs(item.lines or {}) do
       out[#out + 1] = (Model.Stamp("hm", item.at) or "")
@@ -59,8 +59,10 @@ function Menus.LineText(item)
     local c = ns.People.Convo(item.key)
     local last = c and c.lines[#c.lines]
     return c and (short(c.name) .. (last and (": " .. (Model.Strip(last.text) or "")) or "")) or nil
-  elseif item.kind == "day" or item.kind == "newdiv" or item.kind == "section" then
+  elseif item.kind == "day" or item.kind == "newdiv" or item.kind == "section" or item.kind == "bday" then
     return item.label
+  elseif item.kind == "bnew" then
+    return nil
   end
   local rec = item.rec
   if not rec or rec.secret or type(rec.text or rec.body) ~= "string" then

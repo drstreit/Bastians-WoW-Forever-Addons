@@ -456,6 +456,10 @@ end
 --         capsSections = true (ADR 0084, W9: a section row with `title` is a heading in small
 --         capitals 11 in the dim ink, its `count` and `suffix` in the accent, 24 high, no plate) }
 -- Rows may carry `rightPad` (px kept free on the right, for an owner's own widget placed in onRender).
+-- A one-line section row may carry `chip = { text, token }`: the badge's pill right after its name,
+-- the rest of the heading after the pill (data.md "Raid status" RS4); with capsSections the name is
+-- `title` and the rest its count and suffix, in a plain tree `chipHead` and `chipRest` (without
+-- them the pill stands after the whole text).
 function B.UI.Tree(parent, opts)
   opts = opts or {}
   local tree = setmetatable({
@@ -856,6 +860,70 @@ local function putBadge(frame, key, spec, token, right)
   b.fill:Show() -- lays the pill out for its new width
   b:Show()
   return right + b:GetWidth() + BADGE_GAP
+end
+
+-- A section's chip (`row.chip = { text, token }`; data.md "Raid status" RS4: a raid's state after
+-- its attunement list's name): the badge's pill right after the name's words, the rest of the
+-- heading (its count, its notes) after the pill. A one-line row only. `rest` is the heading's text
+-- after the chip, in the name's size and role.
+local CHIP_GAP = 6
+local function putChip(frame, chip, rest, textSize, caps)
+  local c = frame.chip
+  if not chip then
+    if c then
+      c:Hide()
+    end
+    if frame.after then
+      frame.after:Hide()
+    end
+    return
+  end
+  if not c then
+    c = CreateFrame("Frame", nil, frame)
+    c:SetHeight(BADGE_H - 2)
+    c.fill = S.roundFill(c, S.C.press, "pill", "BACKGROUND")
+    c.label = S.text(c, 11)
+    c.label:SetPoint("CENTER")
+    c.label:SetWordWrap(false)
+    frame.chip = c
+  end
+  c.label:SetText(tostring(chip.text))
+  local ground = chip.token and S.C[chip.token] or nil
+  S.tint(c.fill, ground or S.C.press)
+  S.ink(c.label, ground and S.InkOn(ground) or S.C.text)
+  c:SetWidth(math.max(BADGE_MIN, math.floor((c.label:GetStringWidth() or 0) + 2 * BADGE_PAD + 0.5)))
+  c:ClearAllPoints()
+  c:SetPoint("LEFT", frame.text, "LEFT", math.floor((frame.text:GetStringWidth() or 0) + CHIP_GAP + 0.5), 0)
+  c.fill:Show() -- lays the pill out for its new width
+  c:Show()
+  local a = frame.after
+  if not rest or rest == "" then
+    if a then
+      a:Hide()
+    end
+    return
+  end
+  if not a then
+    a = S.text(frame, textSize)
+    a:SetWordWrap(false)
+    a:SetJustifyH("LEFT")
+    a.size = textSize
+    frame.after = a
+  end
+  if a.size ~= textSize then
+    a.size = textSize
+    S.setSize(a, textSize)
+  end
+  if (a.capsRole or false) ~= caps then
+    a.capsRole = caps
+    S.SetRole(a, caps and "bookCaps" or "text")
+  end
+  a:SetText(rest)
+  a:SetTextColor(S.C.text[1], S.C.text[2], S.C.text[3], 1)
+  a:ClearAllPoints()
+  a:SetPoint("LEFT", c, "RIGHT", CHIP_GAP, 0)
+  a:SetPoint("RIGHT", frame.text, "RIGHT", 0, 0)
+  a:Show()
 end
 
 -- The mouse is on the row: its own colour, and the block's behind it.
@@ -1259,11 +1327,22 @@ function Tree:RenderNow()
       -- any text that is not a string is shown as one: a table as text stopped the whole tree at
       -- that row in game (a quest's flags list, 22.10.2026)
       local text = row.text
+      -- a section's chip after its name (putChip): the name stays in `text`, the rest moves after
+      local chip = row.kind == "section" and type(row.chip) == "table" and row.chip.text ~= nil and row.chip
+        or nil
+      local rest
       if caps then
         text = S.H.dim .. S.SmallCaps(tostring(row.title)) .. "|r"
         if row.count ~= nil then
-          text = text .. "  " .. S.H.accent .. tostring(row.count) .. tostring(row.suffix or "") .. "|r"
+          local count = "  " .. S.H.accent .. tostring(row.count) .. tostring(row.suffix or "") .. "|r"
+          if chip then
+            rest = count
+          else
+            text = text .. count
+          end
         end
+      elseif chip then
+        text, rest = row.chipHead or text, row.chipRest
       end
       if text ~= nil and type(text) ~= "string" then
         text = tostring(text)
@@ -1562,6 +1641,7 @@ function Tree:RenderNow()
         Util.metaMore(frame)
         frame.div:Hide()
       end
+      putChip(frame, (not two) and chip or nil, rest, textSize, caps)
       if row.id == self.selectedID and tile then
         frame.sel:Hide() -- the chosen tile is its plate in the accent
         frame.bar:Hide()

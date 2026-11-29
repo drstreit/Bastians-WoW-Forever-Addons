@@ -416,6 +416,39 @@ define("shared", "GetQuestsOnMap", function(uiMapID)
   return out
 end)
 
+-- The quests the client offers on a map (its world map's "!": C_QuestLine.GetAvailableQuestLines;
+-- in Forever's dump and API documentation, the returns assumed from the retail family's
+-- QuestLineInfo: questID, questName, x, y map fractions, isHidden). The client answers after
+-- `RequestQuestLinesForMap` and says so with QUESTLINE_UPDATE: an empty answer asks once a minute
+-- per map. Hidden ones are left out (two quests the minimap showed
+-- were missing on the big map).
+local questLinesAsked = {}
+define("shared", "GetAvailableQuests", function(uiMapID)
+  local out = {}
+  if not (uiMapID and has(C_QuestLine, "GetAvailableQuestLines")) then
+    return out
+  end
+  local ok, list = pcall(C_QuestLine.GetAvailableQuestLines, uiMapID)
+  for _, info in ipairs(ok and type(list) == "table" and list or {}) do
+    if type(info) == "table" and not plain(info.isHidden) then
+      local id, x, y, name = plain(info.questID), plain(info.x), plain(info.y), plain(info.questName)
+      if type(id) == "number" and type(x) == "number" and type(y) == "number" then
+        out[#out + 1] = { questID = id, x = x, y = y, name = type(name) == "string" and name or nil }
+      end
+    end
+  end
+  if #out > 0 then
+    note("GetAvailableQuests", "C_QuestLine.GetAvailableQuestLines")
+  elseif has(C_QuestLine, "RequestQuestLinesForMap") then
+    local now = GetTime()
+    if not questLinesAsked[uiMapID] or now - questLinesAsked[uiMapID] >= 60 then
+      questLinesAsked[uiMapID] = now
+      pcall(C_QuestLine.RequestQuestLinesForMap, uiMapID)
+    end
+  end
+  return out
+end)
+
 -- ---------------------------------------------------------------------------------------------
 -- Player facts (UnitLevel, UnitRace, UnitClass, UnitFactionGroup: identical in both API docs)
 -- ---------------------------------------------------------------------------------------------
@@ -1486,6 +1519,25 @@ define("shared", "GameWindowPortrait", function(chrome, shown)
   return ok
 end)
 
+-- The game window's round portrait shows a unit's face (the quest window's speaker, quests.md "The
+-- window"): PortraitFrameMixin's SetPortraitToUnit, else the client's SetPortraitTexture on the
+-- frame's portrait. **Assumed** (both in the Forever P1 dump; the mixin's call read in
+-- Gethe/wow-ui-source, not measured): false where neither works, and the portrait stays.
+define("shared", "GameWindowFace", function(chrome, unit)
+  if not (chrome and type(unit) == "string") then
+    return false
+  end
+  if type(chrome.SetPortraitToUnit) == "function" then
+    return pcall(chrome.SetPortraitToUnit, chrome, unit) and true or false
+  end
+  local texture = type(chrome.GetPortrait) == "function" and chrome:GetPortrait() or nil
+  local set = rawget(_G, "SetPortraitTexture")
+  if texture and type(set) == "function" then
+    return pcall(set, texture, unit) and true or false
+  end
+  return false
+end)
+
 -- InsetFrameTemplate: the marble ground (`Bg`) in its bevelled edge, the game's inner panels.
 define("shared", "NewInset", function(parent)
   local frame = templated(parent, "InsetFrameTemplate")
@@ -2320,10 +2372,26 @@ define("shared", "QuestChoices", function()
   local num, link, info = api("GetNumQuestChoices"), api("GetQuestItemLink"), api("GetQuestItemInfo")
   for i = 1, num and num() or 0 do
     local id = link and tonumber(string.match(tostring(link("choice", i) or ""), "item:(%d+)")) or nil
-    local count = info and select(3, info("choice", i)) or 1
-    out[#out + 1] = { index = i, itemID = id, count = count }
+    local count, usable, icon = 1, nil, nil
+    if info then
+      local _, tex, c, _, u = info("choice", i)
+      count, icon = c or 1, plain(tex)
+      if u ~= nil then
+        usable = u and true or false -- the game's red: the character cannot use it
+      end
+    end
+    out[#out + 1] = { index = i, itemID = id, count = count, usable = usable, icon = icon }
   end
   return out
+end)
+
+-- How many quests the log takes (the retail family's GetMaxNumQuestsCanAccept, in the Forever P1
+-- dump; its answer is assumed), or nil when the client does not say.
+define("shared", "QuestLogMax", function()
+  local fn = has(C_QuestLog, "GetMaxNumQuestsCanAccept") and C_QuestLog.GetMaxNumQuestsCanAccept
+    or api("GetMaxNumQuestsCanAccept")
+  local n = fn and plain(fn()) or nil
+  return type(n) == "number" and n > 0 and n or nil
 end)
 
 define("shared", "QuestTakeReward", function(index)
@@ -2602,6 +2670,217 @@ define("shared", "NpcFramesHidden", function(hidden)
   end
   npcFramesHidden = hidden
   return true
+end)
+
+-- Whether the game's GossipFrame or QuestFrame is open (shown, even while NpcFramesHidden keeps it
+-- invisible): the game hides them when its conversation really ends.
+define("shared", "NpcWindowOpen", function()
+  for _, name in ipairs({ "GossipFrame", "QuestFrame" }) do
+    local frame = rawget(_G, name)
+    if type(frame) == "table" and frame.IsShown and frame:IsShown() then
+      return true
+    end
+  end
+  return false
+end)
+
+-- ---------------------------------------------------------------------------------------------
+-- The game's quest and gossip windows, followed (ADR 0091; quests.md "The quest window"): which
+-- page the game shows is read from its own frames, and a button of ours presses the game's own.
+-- Measured on Forever 25.11.2026 (build 1.60.1.71091, forever-api.md): the two windows, the four
+-- panels and the six buttons exist; a panel and the window are shown before the visit's event
+-- reaches an addon; a panel's own shown flag outlives the window's hide, so a page is "its panel
+-- shown and the window shown". A press, a reward chosen and the veil's deaf buttons are assumed.
+-- ---------------------------------------------------------------------------------------------
+local TALK_PANELS = {
+  { "QuestFrameGreetingPanel", "greeting" },
+  { "QuestFrameDetailPanel", "offer" },
+  { "QuestFrameProgressPanel", "progress" },
+  { "QuestFrameRewardPanel", "reward" },
+}
+local TALK_BUTTONS = {
+  accept = "QuestFrameAcceptButton",
+  decline = "QuestFrameDeclineButton",
+  continue = "QuestFrameCompleteButton",
+  complete = "QuestFrameCompleteQuestButton",
+  goodbye = "QuestFrameGoodbyeButton",
+  greetbye = "QuestFrameGreetingGoodbyeButton",
+}
+
+local function gameFrame(name)
+  local f = rawget(_G, name)
+  return type(f) == "table" and f or nil
+end
+
+local function gameShown(name)
+  local f = gameFrame(name)
+  return f ~= nil and f.IsShown ~= nil and f:IsShown() and true or false
+end
+
+define("shared", "TalkPage", function()
+  if gameShown("QuestFrame") then
+    for _, p in ipairs(TALK_PANELS) do
+      if gameShown(p[1]) then
+        return p[2]
+      end
+    end
+    return "unknown"
+  end
+  if gameShown("GossipFrame") then
+    return "gossip"
+  end
+  return nil
+end)
+
+-- The game's talk window that shows (QuestFrame before GossipFrame), for a frame of ours to stand
+-- beside it (the quest window's docked form), or nil.
+define("shared", "TalkFrame", function()
+  for _, name in ipairs({ "QuestFrame", "GossipFrame" }) do
+    if gameShown(name) then
+      return gameFrame(name)
+    end
+  end
+  return nil
+end)
+
+define("shared", "TalkButton", function(key)
+  local b = gameFrame(TALK_BUTTONS[key] or "")
+  if not (b and b.IsVisible and b.IsEnabled) then
+    return nil
+  end
+  return b:IsVisible() and true or false, b:IsEnabled() and true or false
+end)
+
+define("shared", "TalkPress", function(key)
+  local b = gameFrame(TALK_BUTTONS[key] or "")
+  if not (b and b.Click and b.IsVisible and b:IsVisible() and b:IsEnabled()) then
+    return false
+  end
+  b:Click()
+  return true
+end)
+
+-- The reward the game will give: the game's own reward button where it is the choice's, and the
+-- quest info frame's field as the game's button sets it.
+define("shared", "TalkChoose", function(index)
+  if type(index) ~= "number" then
+    return false
+  end
+  local b = gameFrame("QuestInfoRewardsFrameQuestInfoItem" .. index)
+  if b and b.Click and b.type == "choice" then
+    b:Click()
+  end
+  local info = gameFrame("QuestInfoFrame")
+  if not info then
+    return false
+  end
+  if info.itemChoice ~= index then
+    info.itemChoice = index
+  end
+  return true
+end)
+
+-- Calls `fn` whenever one of the game's two windows or four panels shows or hides, or one of its
+-- buttons is enabled or disabled. The hooks are set once and stay; `fn` runs inside the game's
+-- own script, so it only notes that something changed.
+local talkWatchers, talkHooked = {}, false
+define("shared", "TalkWatch", function(fn)
+  if type(fn) ~= "function" then
+    return false
+  end
+  talkWatchers[#talkWatchers + 1] = fn
+  if talkHooked then
+    return true
+  end
+  talkHooked = true
+  local function changed()
+    for _, watcher in ipairs(talkWatchers) do
+      watcher()
+    end
+  end
+  local names = { "GossipFrame", "QuestFrame" }
+  for _, p in ipairs(TALK_PANELS) do
+    names[#names + 1] = p[1]
+  end
+  for _, name in ipairs(names) do
+    local f = gameFrame(name)
+    if f and f.HookScript then
+      f:HookScript("OnShow", changed)
+      f:HookScript("OnHide", changed)
+    end
+  end
+  for _, name in pairs(TALK_BUTTONS) do
+    local b = gameFrame(name)
+    if b and b.HookScript then
+      pcall(b.HookScript, b, "OnEnable", changed)
+      pcall(b.HookScript, b, "OnDisable", changed)
+    end
+  end
+  return true
+end)
+
+-- The game's two windows invisible and deaf to the mouse while ours stands for them, or back:
+-- alpha 0, and the mouse off on the windows and on the quest window's named buttons (a frame's
+-- EnableMouse does not reach its children). Never changed in a fight. -> bool (as asked now)
+local talkVeiled = false
+define("shared", "TalkVeil", function(on)
+  on = on and true or false
+  if on == talkVeiled then
+    return true
+  end
+  if type(InCombatLockdown) == "function" and InCombatLockdown() then
+    return false
+  end
+  for _, name in ipairs({ "GossipFrame", "QuestFrame" }) do
+    local f = gameFrame(name)
+    if f and f.SetAlpha then
+      f:SetAlpha(on and 0 or 1)
+      if f.EnableMouse then
+        f:EnableMouse(not on)
+      end
+    end
+  end
+  for _, name in pairs(TALK_BUTTONS) do
+    local b = gameFrame(name)
+    if b and b.EnableMouse then
+      b:EnableMouse(not on)
+    end
+  end
+  talkVeiled = on
+  return true
+end)
+
+define("shared", "TalkVeiled", function()
+  return talkVeiled
+end)
+
+-- What a progress page asks for: { { index, itemID, name, need } } (GetNumQuestItems,
+-- GetQuestItemInfo("required", i)); empty when it asks for nothing or the client lacks the calls.
+define("shared", "TalkRequired", function()
+  local out = {}
+  local num, info, link = api("GetNumQuestItems"), api("GetQuestItemInfo"), api("GetQuestItemLink")
+  for i = 1, num and num() or 0 do
+    local name, count
+    if info then
+      local n, _, c = info("required", i)
+      name, count = n, c
+    end
+    local id = link and tonumber(string.match(tostring(link("required", i) or ""), "item:(%d+)")) or nil
+    out[#out + 1] = { index = i, itemID = id, name = name, need = tonumber(count) or 1 }
+  end
+  return out
+end)
+
+-- What the NPC says on a gossip or greeting list, or nil.
+define("shared", "TalkGreeting", function()
+  local text
+  if has(C_GossipInfo, "GetText") then
+    text = C_GossipInfo.GetText()
+  end
+  if (text == nil or text == "") and api("GetGreetingText") then
+    text = api("GetGreetingText")()
+  end
+  return type(text) == "string" and text ~= "" and plain(text) or nil
 end)
 
 -- The character's saved instances (the raid info; Alts' lockouts, A2.5): { { name, instance

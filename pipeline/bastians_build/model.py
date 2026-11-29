@@ -25,6 +25,9 @@ class World:
     market_aliases: dict[str, tuple[str, str]] = field(default_factory=dict)
     # thin market -> the market its missing items come from (data.md "Market pack")
     market_fallbacks: dict[str, str] = field(default_factory=dict)
+    # the build report's raid status (data.md "Raid status" RS2): one row per raid ForeverDB
+    # names, {name, id, word, state, opens, source, page}; id None for a raid the client lacks
+    raid_status: list[dict[str, object]] = field(default_factory=list)
 
     def add(self, record_type: str, record_id: int, record: Record) -> None:
         self.records.setdefault(record_type, {})[record_id] = record

@@ -1,6 +1,6 @@
 """Bastian's Voice (voice.md): the play action on quests, zones, areas, bosses and readables through
 Spoken's test doubles, Voice's own Spoken source, the heard list, the Lore Orbit (compact, wide,
-scale, place) and the conversation that replaces the game's quest windows."""
+scale, place); no quests and no talk on the ring (ADR 0091)."""
 
 import math
 
@@ -18,7 +18,6 @@ SPOKEN = ("Spoken", "Spoken_Quests", "Spoken_Places", "Spoken_Readables", "Spoke
 V = "Bastians:GetModule('Voice')"
 M = f"{V}.Voice.Model"
 ORBIT = f"{V}.Orbit"
-TALK = f"{V}.Talk"
 
 
 NO_VOICE = "Spoken is not installed, and the game lists no voice yet (Options, Accessibility, Text to Speech)"
@@ -72,38 +71,28 @@ def test_the_model_is_pure(core: WowRuntime):
     assert core.eval(f"{M}.Bearing(0, 0, 0, -10, 0)") == 180  # behind
     assert core.eval(f"{M}.Bearing(0, 0, math.pi / 2, 0, 10)") == 0  # facing west, target west
     assert core.eval(f"{M}.Bearing(nil, 0, 0, 1, 1)") is None
-    # a quest to this character
-    assert core.eval(f"{M}.QuestStatus({{ minLevel = 5 }}, nil, true, 12)") is None
-    assert core.eval(f"{M}.QuestStatus(nil, {{ readyForTurnIn = true }}, false, 12)") == "ready"
-    assert core.eval(f"{M}.QuestStatus(nil, {{}}, false, 12)") == "log"
-    assert core.eval(f"{M}.QuestStatus({{ minLevel = 20 }}, nil, false, 12)") is None
-    assert core.eval(f"{M}.QuestStatus({{ minLevel = 5 }}, nil, false, 12)") == "available"
-    # the caps: 6 places, 7 outer, 4 moons; the rest goes to the "+n" bubble
+    # the caps: 6 places, 7 outer; the rest goes to the "+n" bubble
     core.execute(
         """
         places, outer = {}, {}
         for i = 1, 8 do places[i] = { kind = "area", title = "a" .. i } end
-        for i = 1, 9 do outer[i] = { kind = "npc", title = "n" .. i, quests = {} } end
-        for i = 1, 6 do outer[1].quests[i] = { kind = "quest", title = "q" .. i, status = "available" } end
+        for i = 1, 9 do outer[i] = { kind = "boss", title = "b" .. i } end
         p, o, rest = M.Pick(places, outer)
         """.replace("M.", f"{M}.")
     )
-    assert core.eval("#p, #o, #rest") == (6, 7, 6)
-    assert core.eval("#o[1].quests, o[1].more") == (4, 2)
-    # the layout: the first place at the top, an outer item at its bearing, its quests as moons
+    assert core.eval("#p, #o, #rest") == (6, 7, 4)
+    # the layout: the first place at the top, an outer item at its bearing
     core.execute(
         """
         layout = M.Layout({ { kind = "zone", size = "place", title = "z" }, { kind = "area", title = "a" } },
-          { { kind = "npc", title = "n", bearing = 90, quests = { { kind = "quest", title = "q1" }, { kind = "quest", title = "q2" } } },
-            { kind = "boss", title = "b", bearing = 95 } })
+          { { kind = "read", title = "r", bearing = 90 }, { kind = "boss", title = "b", bearing = 95 } })
         """.replace("M.", f"{M}.")
     )
     slots = list(core.eval("layout").values())
-    assert [s.kind for s in slots] == ["zone", "area", "npc", "quest", "quest", "boss"]
+    assert [s.kind for s in slots] == ["zone", "area", "read", "boss"]
     assert round(slots[0].x) == 0 and round(slots[0].y) == 64 and slots[0].r == 20
     assert round(slots[2].x) == 109 and round(slots[2].y) == 0  # east at 90 degrees
-    assert slots[5].deg >= slots[2].deg + 30  # two outer bubbles keep their gap
-    assert slots[3].x > 109  # the moons fan outward from the giver
+    assert slots[3].deg >= slots[2].deg + 30  # two outer bubbles keep their gap
     # the saved place: the nearest corner and an offset that survives a resolution change
     assert core.eval(f"{M}.Corner(100, 1000, 1920, 1080)") == ("TOPLEFT", 100, -80)
     assert core.eval(f"{M}.Corner(1800, 100, 1920, 1080)") == ("BOTTOMRIGHT", -120, 100)
@@ -125,12 +114,11 @@ def test_without_spoken_there_is_no_voice_and_quests_has_no_bridge(wow: WowRunti
     assert wow.eval("Bastians:GetModule('Quests.Spoken')") is None
     assert wow.eval(f"{V}.options[1].text()") == NO_VOICE  # why nothing reads, not only "missing"
     assert wow.eval(f"{V}.title") == "Orbiter"  # "call it Orbiter"
-    assert wow.eval("Bastians:GetModule('Voice.Talk').db.profile.pauseKey") == "shift"
     assert "map.lore" not in actions(wow, "zone:1429")
-    # the orbit still shows (the quests of the zone need no voice pack)
+    # the ring still shows: the zone and the area the player stands in
     assert wow.eval("BastiansVoiceOrbit:IsShown()") is True
     kinds = sorted(set(b.kind for b in bubbles(wow)))
-    assert kinds == ["area", "npc", "object", "zone"]
+    assert kinds == ["area", "zone"]
     assert errors(wow) == []
 
 
@@ -312,36 +300,19 @@ def test_the_orbit_shows_what_is_around_the_player(wow: WowRuntime):
     # of the client's name finds its lore)
     assert places == [("zone", "Elwynn Forest", False), ("area", "Goldshire", True)]
     outer = list(items.outer.values())
-    assert [(o.kind, o.title) for o in outer] == [
-        ("npc", "Marshal Dughan"),  # a quest ready to hand in (62) comes first
-        ("object", "Wanted Poster"),  # the quest in the log (176)
-        ("read", "Wanted Poster"),  # the readable Spoken lists for Elwynn
-    ]
-    dughan = outer[0]
-    assert [(q.questID, q.status) for q in dughan.quests.values()] == [
-        (62, "ready"),
-        (76, "available"),
-    ]
-    assert dughan.bearing == 0 and dughan.distance == 0  # he stands where the player stands
-    assert dughan.creature == 240
-    # compact at rest: the moons fold into the giver's badge
-    assert [b.kind for b in bubbles(wow)] == ["zone", "area", "npc", "object", "read"]
+    assert [(o.kind, o.title) for o in outer] == [("read", "Wanted Poster")]
+    # compact at rest
+    assert [b.kind for b in bubbles(wow)] == ["zone", "area", "read"]
     assert wow.eval(f"{ORBIT}.IsWide()") is False
     scale = wow.eval("BastiansVoiceOrbit:GetScale()")
     assert round(scale, 3) == round(1080 * 0.36 / 300 * 0.55, 3)
-    # the pointer over it: wide, the moons out, the hub's buttons shown
+    # the pointer over it: wide, the hub's buttons shown, no quest on it
     wow.execute(f"{ORBIT}.Hover(true)")
     wow.run_frames(20)  # the grow takes 0.22 s
     assert wow.eval(f"{ORBIT}.IsWide()") is True
     assert round(wow.eval("BastiansVoiceOrbit:GetScale()"), 3) == round(1080 * 0.36 / 300, 3)
-    kinds = [b.kind for b in bubbles(wow)]
-    assert kinds.count("quest") == 3 and kinds[:2] == ["zone", "area"]
+    assert [b.kind for b in bubbles(wow)] == ["zone", "area", "read"]
     assert wow.eval(f"{ORBIT}.hub.stop:IsShown()") is True
-    # a click on the giver plays its first unheard quest line (62, ready first)
-    giver = next(i for i, b in enumerate(bubbles(wow)) if b.kind == "npc") + 1
-    wow.execute(f"{ORBIT}.Visible()[{giver}]:Click()")
-    assert [c.questID for c in queue(wow)] == [62]
-    wow.execute("Spoken:StopAll()")
     # a click on the zone plays its lore; the hub shows the title and the progress ring
     wow.execute(f"{ORBIT}.Visible()[1]:Click()")
     assert [c.key for c in queue(wow)] == ["z:1429"]
@@ -353,10 +324,9 @@ def test_the_orbit_shows_what_is_around_the_player(wow: WowRuntime):
     assert queue(wow) == []
     wow.run_frames(2)
     assert wow.eval(f"{ORBIT}.hub.play.kind") == "play"
-    # a bubble keeps its button over a render: the giver's face is not torn down (no flicker)
-    wow.execute(f"FIRST = {ORBIT}.Visible()[{giver}].face; {ORBIT}.Render()")
-    assert wow.eval(f"{ORBIT}.Visible()[{giver}].face == FIRST") is True
-    assert wow.eval(f"{ORBIT}.Visible()[{giver}].face.creature") == 240
+    # a bubble keeps its button over a render (no flicker)
+    wow.execute(f"FIRST = {ORBIT}.Visible()[1]; {ORBIT}.Render()")
+    assert wow.eval(f"{ORBIT}.Visible()[1] == FIRST") is True
     # the pointer leaves: compact again after 0.6 s
     wow.execute(f"{ORBIT}.Hover(false)")
     wow.run_frames(10)
@@ -407,11 +377,10 @@ def test_without_spoken_the_games_voice_reads_the_quest_texts(wow: WowRuntime):
     title = wow.eval("Bastians:Entity('quest:176'):Name()")  # the Data record's name
     assert now.tts is True and now.title == title and now.key == "t:q:176:accept"
     assert wow.eval("Bastians:GetAction('voice.play').active('quest:176')") is True
-    # the orbit: the moon carries the dim mark, the hub says what plays
+    # the hub says what plays (the quest's row in Quests carries the button; the ring has no quest)
     wow.execute(f"{ORBIT}.Hover(true)")
     wow.run_frames(20)
-    moon = next(b for b in bubbles(wow) if b.kind == "quest" and b.questID == 176)
-    assert moon.line.tts is True
+    assert all(b.kind != "quest" for b in bubbles(wow))
     assert wow.eval(f"{ORBIT}.hub.name:GetText()") == f"Playing: {title}"
     # the second click stops it; the voice finishing marks it heard
     run(wow, "quest:176")
@@ -527,145 +496,6 @@ def test_in_a_dungeon_the_orbit_shows_its_story_and_its_bosses(wow: WowRuntime):
     assert errors(wow) == []
 
 
-def test_the_conversation_replaces_the_quest_windows(wow: WowRuntime):
-    boot(wow)
-    assert wow.eval("Bastians:GetModule('Voice.Talk'):IsEnabled()") is False  # off by default
-    wow.execute("Bastians:GetModule('Voice.Talk'):Enable()")
-    wow.execute(
-        """Mock.unitNames.npc = "Marshal Dughan"
-        Mock.guids = { npc = "Creature-0-1-0-1-240-0000ABCD" }
-        Mock.gossip = {
-          active = { { questID = 62, title = "The Fargodeep Mine", isComplete = true } },
-          available = { { questID = 76, title = "The Jasperlode Mine" } },
-          options = { { gossipOptionID = 11, name = "Train me." } },
-        }
-        GossipFrame:Show()"""
-    )
-    wow.fire("GOSSIP_SHOW")
-    state = wow.eval(f"{TALK}.state")
-    assert (
-        state.step == "gossip" and state.npc.name == "Marshal Dughan" and state.npc.creature == 240
-    )
-    assert wow.eval("GossipFrame:GetAlpha()") == 0  # the game's window stays shut
-    assert wow.eval(f"{ORBIT}.IsWide()") is True
-    items = bubbles(wow)
-    assert sorted((b.kind, b.title) for b in items) == [
-        ("quest", "The Fargodeep Mine"),
-        ("quest", "The Jasperlode Mine"),
-        ("say", "Farewell"),
-        ("say", "Train me."),
-    ]
-    assert items[0].status == "ready" and items[1].status == "available"
-    click(wow, "The Jasperlode Mine")  # the available quest: the giver tells about it
-    assert wow.eval("Mock.npcCalls[#Mock.npcCalls]") == "gossip available 76"
-    # the detail: Accept and Not now beside the quest
-    wow.execute(
-        """Mock.questFrame.title = "The Jasperlode Mine"
-        Mock.questFrame.text = "Kobolds have been seen around the mine."
-        Mock.questFrame.objectives = "Explore the Jasperlode Mine."
-        Mock.questFrame.questID = 76
-        QuestFrame:Show()"""
-    )
-    wow.fire("QUEST_DETAIL")
-    state = wow.eval(f"{TALK}.state")
-    assert state.step == "detail" and state.current.questID == 76
-    assert state.current.text.startswith("Kobolds") and state.current.objectives.startswith(
-        "Explore"
-    )
-    assert wow.eval("QuestFrame:GetAlpha()") == 0
-    items = bubbles(wow)
-    assert sorted((b.kind, b.title) for b in items) == [
-        ("act", "Accept"),
-        ("quest", "The Jasperlode Mine"),
-        ("say", "Not now"),
-    ]
-    # under the pointer the answer lights up and its symbol grows; pressed it gives
-    accept = next(i for i, b in enumerate(bubbles(wow)) if b.title == "Accept") + 1
-    bubble = f"{ORBIT}.Visible()[{accept}]"
-    size = wow.eval(f"{bubble}.glyphSize")
-    wow.execute(f"{bubble}:GetScript('OnEnter')({bubble})")
-    assert wow.eval(f"{bubble}.glyph:GetWidth()") > size
-    wow.execute(f"{bubble}:GetScript('OnMouseDown')({bubble})")
-    assert wow.eval(f"{bubble}.glyph:GetWidth()") < size
-    wow.execute(f"{bubble}:GetScript('OnMouseUp')({bubble})")
-    wow.execute(f"{bubble}:GetScript('OnLeave')({bubble})")
-    assert wow.eval(f"{bubble}.glyph:GetWidth()") == size
-    # every click answers ("I have to click multiple times - no
-    # clear feedback when I click and why nothing happens"); a game that does not move on is said
-    click(wow, "Accept")
-    assert wow.eval("Mock.npcCalls[#Mock.npcCalls]") == "accept"
-    assert wow.eval(f"{ORBIT}.hub.name:GetText()") == "Accept ..."
-    wow.advance(1.1)
-    assert wow.eval(f"{ORBIT}.hub.name:GetText()").startswith("The game did not answer.")
-    click(wow, "Accept")
-    wow.fire("QUEST_FINISHED")
-    assert wow.eval(f"{TALK}.state") is None
-    assert wow.eval("QuestFrame:GetAlpha()") == 1 and wow.eval("GossipFrame:GetAlpha()") == 1
-    # the hand-in with a reward choice: Hand in waits for the choice
-    wow.execute(
-        """Mock.questFrame.title = "Wanted: Hogger"
-        Mock.questFrame.questID = 176
-        Mock.questFrame.choices = { { 1185, 1 }, { 2318, 2 } }"""
-    )
-    wow.fire("QUEST_COMPLETE")
-    items = bubbles(wow)
-    assert sorted((b.kind, b.title) for b in items) == [
-        ("act", "Hand in"),
-        ("object", "Blood Saber"),
-        ("object", "Light Leather"),
-        ("quest", "Wanted: Hogger"),
-        ("say", "Not now"),
-    ]
-    assert next(b for b in items if b.kind == "act").disabled is True
-    click(wow, "Hand in")
-    assert wow.eval(f"{ORBIT}.hub.name:GetText()") == "Choose a reward first"  # where you clicked
-    # the quest to hand in: the gold "?", in its own colours on a bubble that showed a dark
-    # answer before
-    quest = next(i for i, b in enumerate(bubbles(wow)) if b.kind == "quest") + 1
-    glyph = f"{ORBIT}.Visible()[{quest}].glyph"
-    wow.execute(f"Bastians.UI.Style.tint({glyph}, Bastians.UI.Style.C.bg); {ORBIT}.Render(true)")
-    assert wow.eval(f"{glyph}:GetTexture()") == wow.eval("Bastians.UI.IconTexture('questActive')")
-    assert wow.eval(f"{glyph}.desaturated") is False
-    assert tuple(wow.eval(f"{{ {glyph}:GetVertexColor() }}").values()) == (1, 1, 1, 1)
-    # a running quest is the grey "?"
-    wow.execute(f"{ORBIT}.Visible()[{quest}].item.status = 'log'; {ORBIT}.Render(true)")
-    assert wow.eval(f"{glyph}.desaturated") is True
-    assert "reward" not in wow.eval("Mock.npcCalls[#Mock.npcCalls]")
-    # a reward shows the game's whole item tooltip, and how to choose it (owner, Forever
-    # 08.11.2026: "I cannot see the exact reward stats when hovering over it")
-    index = next(i for i, b in enumerate(bubbles(wow)) if b.title == "Light Leather") + 1
-    wow.execute(
-        f"GameTooltip:ClearLines() {ORBIT}.Visible()[{index}]:GetScript('OnEnter')({ORBIT}.Visible()[{index}])"
-    )
-    assert wow.eval("GameTooltip.itemID") == 2318
-    lines = [str(ln.left) for ln in wow.eval("GameTooltip.lines").values()]
-    assert lines == ["Click chooses this reward"]
-    click(wow, "Light Leather")  # the second choice
-    assert wow.eval(f"{TALK}.state.current.choice") == 2
-    click(wow, "Hand in")
-    assert wow.eval("Mock.npcCalls[#Mock.npcCalls]") == "reward 2"
-    wow.fire("QUEST_FINISHED")
-    # Farewell closes the gossip; the hub's button gives the game's window back for this visit
-    wow.fire("GOSSIP_SHOW")
-    click(wow, "Farewell")
-    assert list(wow.eval("Mock.npcCalls").values())[-2:] == ["close gossip", "close quest"]
-    wow.execute(f"{TALK}.ShowGameWindow()")
-    assert wow.eval("GossipFrame:GetAlpha()") == 1 and wow.eval(f"{TALK}.state.gameWindow") is True
-    wow.fire("GOSSIP_CLOSED")
-    # Shift held while talking: the game's windows for that visit, no conversation on the orbit
-    wow.execute("Mock.shift = true")
-    wow.fire("GOSSIP_SHOW")
-    assert wow.eval("GossipFrame:GetAlpha()") == 1
-    assert wow.eval(f"{TALK}.state.hidden") is False
-    wow.fire("GOSSIP_CLOSED")
-    wow.execute("Mock.shift = false")
-    # off: nothing happens
-    wow.execute("Bastians:GetModule('Voice.Talk'):Disable()")
-    wow.fire("GOSSIP_SHOW")
-    assert wow.eval(f"{TALK}.state") is None and wow.eval("GossipFrame:GetAlpha()") == 1
-    assert errors(wow) == []
-
-
 def test_the_item_names_a_readable_by_its_english_name_only(wow: WowRuntime):
     """Readables are keyed by the English title (voice.md §2): the object's name must match."""
     boot(wow)
@@ -690,30 +520,26 @@ def test_the_bubbles_glide_to_their_new_slots_as_the_player_moves(wow: WowRuntim
     bubble that changes its slot glides there over half a second."""
     boot(wow)
     wow.execute(f"{ORBIT}.Hover(true)")
-    wow.run_frames(50)  # the grow (0.22 s) and the glide of the unfolded moons (0.45 s) are over
+    wow.run_frames(50)  # the grow (0.22 s) is over
     before = {b.key: (b.cx, b.cy) for b in wow.eval(f"{ORBIT}.Visible()").values()}
     assert wow.eval(f"{ORBIT}.Gliding()") == 0
-    # a step of 32 yards west: the givers' bearings change, their bubbles move
-    wow.execute("Mock.playerMapPos = { x = 0.5, y = 0.65 }")
-    wow.execute(f"{ORBIT}.Tick()")
-    moving = wow.eval(f"{ORBIT}.Gliding()")
-    assert moving >= 1
+    # a slot that moves: the inner round grows, every place glides outward
+    wow.execute(f"{V}.Voice.RADII.inner = 80; {ORBIT}.Render(true)")
+    assert wow.eval(f"{ORBIT}.Gliding()") >= 1
     now = {b.key: (b.cx, b.cy, b.tx, b.ty) for b in wow.eval(f"{ORBIT}.Visible()").values()}
-    glider = next(k for k, v in now.items() if v[2] is not None and abs(v[0] - v[2]) > 10)
+    glider = next(k for k, v in now.items() if v[2] is not None)
     assert now[glider][:2] == before[glider]  # still where it was: the glide has not advanced yet
     wow.run_frames(12)  # 0.2 s: on the way, neither here nor there
-    mid = wow.eval(f"{ORBIT}.Visible()")
-    g = next(b for b in mid.values() if b.key == glider)
+    g = next(b for b in wow.eval(f"{ORBIT}.Visible()").values() if b.key == glider)
     assert (g.cx, g.cy) != before[glider] and (g.cx, g.cy) != (g.tx, g.ty)
     wow.run_frames(30)  # 0.5 s more: arrived
     assert wow.eval(f"{ORBIT}.Gliding()") == 0
-    for b in wow.eval(f"{ORBIT}.Visible()").values():
-        if b.tx is not None:
-            assert abs(b.cx - b.tx) < 1e-6 and abs(b.cy - b.ty) < 1e-6
-    # a small step (under 3 yards) or a turn under 6 degrees does nothing
-    wow.execute("Mock.playerMapPos = { x = 0.502, y = 0.65 }")
+    # a step of the player lays the ring out again and moves nothing (no bearings until the
+    # compass, ADR 0091 LC4)
+    wow.execute("Mock.playerMapPos = { x = 0.5, y = 0.65 }")
     wow.execute(f"{ORBIT}.Tick()")
     assert wow.eval(f"{ORBIT}.Gliding()") == 0
+    wow.execute(f"{V}.Voice.RADII.inner = 64")
     assert errors(wow) == []
 
 
@@ -798,10 +624,8 @@ def test_the_clear_screen_key_hides_the_orbiter_and_the_hub_drags_it(wow: WowRun
     assert errors(wow) == []
 
 
-def test_round_6_the_tick_the_model_and_the_answers_as_symbols(wow: WowRuntime):
-    """screenshots: the Orbiter follows the page's tick for Voice,
-    the creature's picture never takes the mouse from the controls, Accept and Not now are
-    symbols with their words in the tooltip."""
+def test_the_orbiter_follows_the_pages_tick_for_hidden_by_key(wow: WowRuntime):
+    """screenshots: the Orbiter follows the page's tick for Voice."""
     boot(wow)
     # unticked on the page "Hidden by the key": the key leaves the Orbiter alone
     wow.execute("Bastians:GetModule('Core').db.profile.screen_Voice = false")
@@ -811,87 +635,6 @@ def test_round_6_the_tick_the_model_and_the_answers_as_symbols(wow: WowRuntime):
     assert wow.eval("BastiansVoiceOrbit:IsShown()") is True
     wow.execute("Bastians:GetModule('Core').db.profile.screen_Voice = nil")
     assert wow.eval("Bastians.UI.Screen.Hides('Voice')") is True
-    # the conversation: the giver's picture under the controls, the answers as glyphs
-    wow.execute("Bastians:GetModule('Voice.Talk'):Enable()")
-    wow.execute(
-        """Mock.unitNames.npc = "Marshal Dughan"
-        Mock.guids = { npc = "Creature-0-1-0-1-240-0000ABCD" }
-        Mock.gossip = { active = {}, available = { { questID = 76, title = "The Jasperlode Mine" } }, options = {} }
-        GossipFrame:Show()"""
-    )
-    wow.fire("GOSSIP_SHOW")
-    hub = f"{ORBIT}.hub"
-    assert wow.eval(f"{hub}.face:IsShown()") is True
-    assert wow.eval(f"{hub}.face:IsMouseEnabled()") is False
-    assert wow.eval(f"{hub}.face.model:IsMouseEnabled()") is False
-    assert wow.eval(f"{hub}.play:GetFrameLevel()") > wow.eval(f"{hub}.face.model:GetFrameLevel()")
-    wow.execute(
-        """Mock.questFrame.title = "The Jasperlode Mine"
-        Mock.questFrame.text = "Kobolds have been seen around the mine."
-        Mock.questFrame.objectives = "Explore the Jasperlode Mine."
-        Mock.questFrame.questID = 76
-        QuestFrame:Show()"""
-    )
-    wow.fire("QUEST_DETAIL")
-    answers = {b.item.title: b for b in wow.eval(f"{ORBIT}.Visible()").values() if b.item.glyph}
-    assert set(answers) == {"Accept", "Not now"}
-    done = wow.eval("Bastians.UI.GLYPH_PATHS.done")
-    never = wow.eval("Bastians.UI.GLYPH_PATHS.never")
-    accept, notnow = answers["Accept"], answers["Not now"]
-    assert (
-        accept.glyph.GetTexture(accept.glyph) == done
-        and accept.label.IsShown(accept.label) is False
-    )
-    assert notnow.glyph.GetTexture(notnow.glyph) == never
-    assert errors(wow) == []
-
-
-def test_the_quest_marks_tooltips_show_the_chain_and_the_rewards(wow: WowRuntime):
-    """Owner, Forever launch night 05.11.2026: "you cannot see the reward from a quest using the
-    orbiter ... gold, items and renown ... and also if part of a quest chain"."""
-    boot(wow)
-    wow.execute(
-        """
-        local Logic = Bastians:GetModule('Quests').Logic
-        Mock.Keep(Logic.quest(62)).rewards = { money = 125, xp = 480, rep = { { 72, 150 } }, items = { { 2589, 5 } } }
-        Mock.Keep(Logic.quest(76)).rewards = { money = 40 }
-        Bastians:Fire("BASTIANS_QUESTS_CHANGED", {}, {})
-        """
-    )
-
-    def tip_lines(index: int) -> list[str]:
-        wow.execute(
-            f"GameTooltip:ClearLines() {ORBIT}.Visible()[{index}]:GetScript('OnEnter')({ORBIT}.Visible()[{index}])"
-        )
-        return [
-            str(ln.left or "") + (" | " + str(ln.right) if ln.right else "")
-            for ln in wow.eval("GameTooltip.lines").values()
-        ]
-
-    # compact: the giver's badge folds its quests; its tooltip names each with status and rewards
-    giver = next(i for i, b in enumerate(bubbles(wow)) if b.kind == "npc") + 1
-    lines = tip_lines(giver)
-    assert lines[0] == "Marshal Dughan"
-    joined = "\n".join(lines)
-    assert (
-        "The Fargodeep Mine, Ready to hand in" in joined
-    )  # the pack's name, as the orbit titles it
-    assert "Money | " in joined and "Reputation: Faction 72 | +150" in joined
-    assert "Linen Cloth" in joined
-    assert "Experience" not in joined
-    # wide: a quest mark shows the quest sheet beside the ring while the mouse is on it (ADR 0053)
-    wow.execute(f"{ORBIT}.Hover(true)")
-    wow.run_frames(20)
-    moon = next(i for i, b in enumerate(bubbles(wow)) if b.kind == "quest" and b.questID == 62) + 1
-    assert tip_lines(moon) == []  # the sheet, no tooltip
-    assert wow.eval("BastiansQuestSheet:IsShown()") is True
-    assert wow.eval("BastiansQuestSheet:IsMouseEnabled()") is False  # a look, nothing to click
-    # the ring stands top right: the sheet opens to its left, where the room is (05.11.2026)
-    point = wow.eval("BastiansQuestSheet.points[1]")
-    assert (point.point, point.relPoint) == ("RIGHT", "LEFT")
-    wow.execute(f"local b = {ORBIT}.Visible()[{moon}]; b:GetScript('OnLeave')(b)")
-    assert wow.eval("BastiansQuestSheet:IsShown()") is False
-    wow.execute(f"{ORBIT}.Hover(false)")
     assert errors(wow) == []
 
 
@@ -926,34 +669,6 @@ def test_the_lock_on_the_ring_toggles_dragging(wow: WowRuntime):
     assert errors(wow) == []
 
 
-def test_two_quests_of_one_title_at_a_greeting_are_two_bubbles(wow: WowRuntime):
-    """ "Harvesting the Harvesters" at Ozwin Ironsprocket, one step
-    done (bring the Precessive Autocognition Assembly), one open (0/5 Gyrostabilizers), both of
-    one title on the greeting page. The two were one bubble (its key was the title), the one drawn
-    last hid the other, and the hand-in could not be reached."""
-    boot(wow)
-    wow.execute("Bastians:GetModule('Voice.Talk'):Enable()")
-    wow.execute(
-        """Mock.unitNames.npc = "Ozwin Ironsprocket"
-        Mock.guids = { npc = "Creature-0-1-0-1-238234-0000ABCD" }
-        Mock.greeting = {
-          active = {
-            { title = "Harvesting the Harvesters", complete = false },
-            { title = "Harvesting the Harvesters", complete = true },
-          },
-          available = {},
-        }
-        QuestFrame:Show()"""
-    )
-    wow.fire("QUEST_GREETING")
-    quests = [b for b in bubbles(wow) if b.kind == "quest"]
-    assert sorted(b.status for b in quests) == ["log", "ready"]
-    ready = next(i for i, b in enumerate(bubbles(wow)) if b.status == "ready") + 1
-    wow.execute(f"{ORBIT}.Visible()[{ready}]:Click()")
-    assert wow.eval("Mock.npcCalls[#Mock.npcCalls]") == "greeting active 2"  # the done one
-    assert errors(wow) == []
-
-
 def test_the_orbiter_works_with_core_alone_and_needs_no_route(wow: WowRuntime):
     """W9's gate (ADR 0083): the app loads and works with Core alone: no Data, no Spoken, no other
     app. Its TOC asked for Bastian's Route to load first and no file of it names Route (Route
@@ -969,4 +684,114 @@ def test_the_orbiter_works_with_core_alone_and_needs_no_route(wow: WowRuntime):
     toc = Path(__file__).resolve().parents[3] / "addons/Bastians_Voice/Bastians_Voice.toc"
     deps = next(ln for ln in toc.read_text(encoding="utf-8").splitlines() if "OptionalDeps" in ln)
     assert "Bastians_Route" not in deps
+    assert errors(wow) == []
+
+
+def test_the_ring_holds_no_quest_and_no_talk(wow: WowRuntime):
+    """ADR 0091, LC1 ("its utterly broken ... The quest get
+    separated"): no conversation, no quest giver, no quest mark on the ring; talking to
+    someone is the game's business."""
+    boot(wow)
+    assert wow.eval("Bastians:GetModule('Voice.Talk')") is None
+    assert wow.eval(f"{V}.Talk") is None
+    assert wow.eval(f"{ORBIT}.SetTalk") is None
+    assert wow.eval(f"{M}.QuestStatus") is None
+    items = wow.eval(f"{ORBIT}.Items")
+    assert [(o.kind, o.title) for o in items.outer.values()] == [("read", "Wanted Poster")]
+    wow.execute(f"{ORBIT}.Hover(true)")
+    wow.run_frames(20)
+    assert sorted(set(b.kind for b in bubbles(wow))) == ["area", "read", "zone"]
+    before = [b.title for b in bubbles(wow)]
+    # a visit: the game's windows stay visible and the ring stays as it was
+    wow.execute(
+        """Mock.unitNames.npc = "Marshal Dughan"
+        Mock.guids = { npc = "Creature-0-1-0-1-240-0000ABCD" }
+        Mock.gossip = { active = {}, available = { { questID = 76, title = "The Jasperlode Mine" } }, options = {} }
+        GossipFrame:Show()"""
+    )
+    wow.fire("GOSSIP_SHOW")
+    wow.execute("QuestFrame:Show()")
+    for event in ("QUEST_GREETING", "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE"):
+        wow.fire(event)
+        wow.run_frames(2)
+    assert wow.eval("GossipFrame:GetAlpha()") == 1 and wow.eval("QuestFrame:GetAlpha()") == 1
+    assert wow.eval("GossipFrame:IsShown()") is True and wow.eval("QuestFrame:IsShown()") is True
+    assert [b.title for b in bubbles(wow)] == before
+    wow.fire("GOSSIP_CLOSED")
+    wow.fire("QUEST_FINISHED")
+    wow.run_frames(30)
+    assert [b.title for b in bubbles(wow)] == before
+    assert errors(wow) == []
+
+
+def test_nothing_in_the_suite_names_the_conversation():
+    """LC1's acceptance: no shipped file names the sub-module or its message any more."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3] / "addons"
+    hits = []
+    for path in root.rglob("*"):
+        if path.suffix not in (".lua", ".toc", ".xml") or "Generated" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for word in ("Voice.Talk", "BASTIANS_VOICE_TALK", "talkTrace"):
+            if word in text and not (word == "talkTrace" and path.name == "Module.lua"):
+                hits.append(f"{path.relative_to(root)}: {word}")
+    assert hits == []
+
+
+def test_the_old_conversation_trace_is_dropped_and_its_switch_kept(wow: WowRuntime):
+    wow.execute(
+        """BastiansVoiceDB = {
+          global = { modules = { Talk = { talkTrace = { "1.00 GOSSIP_SHOW gossip" } } } },
+          profiles = { Default = { modules = { Talk = { enabled = true } } } },
+        }"""
+    )
+    boot(wow)
+    assert wow.eval("BastiansVoiceDB.global.modules.Talk.talkTrace") is None
+    assert wow.eval("BastiansVoiceDB.profiles.Default.modules.Talk.enabled") is True
+    assert errors(wow) == []
+
+
+def test_the_voice_service_plays_a_pages_line_and_reads_along(wow: WowRuntime):
+    """quests.md "The voice on the page" (QW8): the quest window plays the line of the page it
+    shows (accept, progress, complete), follows what plays and marks the word being spoken."""
+    boot(wow)
+    voice = "Bastians:GetService('voice')"
+    # the progress line of a quest: Spoken Quests' sound for that part
+    assert wow.eval(f"{voice}.Play('quest:176', {{ part = 'progress' }})") is True
+    q = queue(wow)
+    assert len(q) == 1 and q[0].questID == 176 and q[0].event == 2
+    now = wow.eval(f"{voice}.Now()")
+    assert (now.ref, now.part, now.tts) == ("quest:176", "progress", False)
+    assert now.length == 3.4 and now.word is None  # no word timings: nothing to read along
+    # the word being spoken and its neighbour marked, the text after them lighter
+    wow.execute(
+        "Spoken.words = { { text = 'Kobold' }, { text = 'candles' }, { text = 'burn' } }"
+        "; Spoken.timed = true; Spoken.activeWord = 2"
+    )
+    assert wow.eval(f"{voice}.Now().word") == 2
+    out = wow.eval(
+        f"{voice}.ReadAlong({{ 'The giver: Kobold candles burn with a steady flame.', 'Bring eight.' }}, '<M>', '<A>')"
+    )
+    assert out[1] == "The giver: Kobold <M>candles|r <M>burn|r<A> with a steady flame.|r"
+    assert out[2] == "<A>Bring eight.|r"
+    # a page the line is not on reads nothing along
+    assert wow.eval(f"{voice}.ReadAlong({{ 'Something else entirely.' }}, '<M>', '<A>')") is None
+    # stop ends it; nothing plays
+    wow.execute(f"{voice}.Stop()")
+    assert queue(wow) == [] and wow.eval(f"{voice}.Now()") is None
+    # a quest without a line: the game's voice reads the page's words where it is allowed
+    assert wow.eval(f"{voice}.Play('quest:999', {{ part = 'complete' }})") == (False, "noline")
+    assert errors(wow) == []
+
+
+def test_without_spoken_a_page_has_the_games_voice_only_on_a_text(wow: WowRuntime):
+    boot(wow, CORE, DATA, QUESTS, VOICE)
+    voice = "Bastians:GetService('voice')"
+    assert wow.eval(f"{voice}.Play('npc:240', {{ part = 'greeting' }})") == (False, "noline")
+    assert wow.eval(f"{voice}.Play('npc:240', {{ part = 'greeting', text = 'Well met.' }})") is True
+    now = wow.eval(f"{voice}.Now()")
+    assert (now.ref, now.part, now.tts) == ("npc:240", "greeting", True)
+    assert wow.eval(f"{voice}.ReadAlong({{ 'Well met.' }}, '<M>', '<A>')") is None  # no timings
     assert errors(wow) == []

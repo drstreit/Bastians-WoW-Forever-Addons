@@ -132,7 +132,7 @@ local function waypointPins(view)
         wy = p.wy,
         icon = look and look.icon or shown.icon,
         color = look and look.color or nil,
-        size = 24,
+        size = look and look.size or 24, -- a quest to hand in: the large gold "?"
         label = shown.label,
         priority = 95,
         cluster = false,

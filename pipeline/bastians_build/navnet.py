@@ -31,7 +31,8 @@ TILE = 1600 / 3  # yards per ADT tile (coordinates.md)
 CLUSTER_TILES = 2
 RUN_SPEED = 7.0  # yards a second on foot (the runtime uses the character's)
 SWIM_SPEED = 4.7  # as Route's planner (route.md)
-ROAD_BONUS = 0.9  # a road yard costs this much of an open yard: paths keep to roads
+ROAD_BONUS = 0.75  # a road yard costs this much of an open yard: paths keep to roads
+#
 NOSWIM_FACTOR = 20.0  # noswim: a swum yard costs this many times more
 AGGRO = 20.0  # yards from a way within which a hostile spawn counts as its danger
 DOMINATED = 0.01  # a region edge a -> b goes when a -> m -> b is at most this much slower

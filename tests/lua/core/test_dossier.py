@@ -500,7 +500,7 @@ def test_a_block_marked_two_line_draws_its_meta_rows_on_two_lines(app: WowRuntim
 
 PAPER = """
 local S = Bastians.UI.Style
-paper, theme = S.Palette("parchment"), { C = S.C, H = S.H }
+paper, theme = S.PaperPalette(), { C = S.C, H = S.H } -- core.md "Paper"
 function rgb(c) return math.floor(c[1] * 1000 + 0.5) .. " " .. math.floor(c[2] * 1000 + 0.5) .. " "
   .. math.floor(c[3] * 1000 + 0.5) end
 function ink(fs) local r, g, b = fs:GetTextColor() return rgb({ r, g, b }) end
@@ -552,7 +552,8 @@ def test_the_parchment_option_switches_an_open_page(app: WowRuntime):
     host(app, 460)
     app.execute("dossier:SetSubject('npc:448', dossier:Sections('npc:448'))")
     name = "dossier.band.name"
-    assert app.eval(f"dossier.paper:IsShown() and ink({name}) == rgb(paper.C.accent)")
+    face = "dossier.paperSheet.paper.face"  # Core's paper under the page (core.md "Paper")
+    assert app.eval(f"{face}:IsShown() and ink({name}) == rgb(paper.C.accent)")
     app.execute(
         """
         Bastians:GetModule("Core").db.profile.sheetParchment = false
@@ -561,7 +562,7 @@ def test_the_parchment_option_switches_an_open_page(app: WowRuntime):
         """
     )
     assert app.eval("dossier.palette == nil and dossier.frame.palette == nil")
-    assert app.eval(f"not dossier.paper:IsShown() and ink({name}) == rgb(theme.C.accent)")
+    assert app.eval(f"not {face}:IsShown() and ink({name}) == rgb(theme.C.accent)")
     app.execute(
         "coded = nil for _, b in ipairs(dossier.blockPool) do"
         " if b.block and b.block.id == 't.coded' then coded = b end end"
@@ -577,7 +578,7 @@ def test_the_parchment_option_switches_an_open_page(app: WowRuntime):
         dossier:Refresh()
         """
     )
-    assert app.eval(f"dossier.paper:IsShown() and ink({name}) == rgb(paper.C.accent)")
+    assert app.eval(f"{face}:IsShown() and ink({name}) == rgb(paper.C.accent)")
     assert app.eval("ink(coded.tree.pool[1].text) == rgb(paper.C.text)")
     assert app.errors == []
 

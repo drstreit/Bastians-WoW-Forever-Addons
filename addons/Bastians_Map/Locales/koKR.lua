@@ -16,6 +16,8 @@ ns.L:Register("koKR", {
   ["Auction House"] = "경매장",
   ["Inn"] = "여관",
   ["Flight master"] = "비행 조련사",
+  ["Alliance"] = "얼라이언스",
+  ["Horde"] = "호드",
   ["Stable"] = "마구간",
   ["and %d more"] = "외 %d명",
   ["City & dungeon map"] = "도시 및 던전 지도",

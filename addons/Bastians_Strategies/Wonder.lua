@@ -539,7 +539,8 @@ local function plate(K, page, e)
     mat = CreateFrame("Frame", nil, page.content)
     mat.fill = S.fill(mat, S.C.folioSealText, "BACKGROUND")
     mat.edge = S.border(mat, S.C.folioPaperEdge)
-    pic = Picture.New(mat, true) -- framed: a model needs its border (16.11.2026)
+    -- framed: a model needs its border (16.11.2026); the picture takes its rim's round corners
+    pic = Picture.New(mat, true, { corners = "all", radius = S.SHAPE.radius })
     page.wonderPic, page.wonderMat = pic, mat
   end
   local w = page.width - 2 * Wonder.MAT

@@ -1633,6 +1633,7 @@ B.SERVICES = {
   library = true,
   knowledge = true, -- who knows a spell or recipe (Alts, 01.11.2026)
   requests = true, -- what the other characters asked this one for, by item (Alts, ADR 0058 PH6, 07.11.2026)
+  owned = true, -- which other characters hold an item, by place (Alts, quests.md "Not ready", 26.11.2026)
   neversell = true, -- the player's never-sell list (Helpers, ADR 0058 PH6, 07.11.2026)
   voice = true, -- speaks the suite's own words (the Orbiter, plan-launch-review R5.3, 01.11.2026)
   camps = true, -- the player's fire, camp buffs and shared fires (Bastian's Campfire, 02.11.2026)

@@ -619,10 +619,63 @@ local function hasFlag(q, flag)
 end
 Logic.hasFlag = hasFlag
 
+-- A race's bit in a race mask is the client's `ChrRaces.PlayableRaceBit`, not raceID - 1
+-- (QuestieDB's raceMaskById, read from Forever's ChrRaces 1.60.1.69893): the Era races 1 to 8 on
+-- bits 0 to 7, Forever's High Order Skyborne (95) and Windshaper Skyborne (96) on bits 32 and 33.
+Logic.RACE_BIT = {
+  [1] = 0,
+  [2] = 1,
+  [3] = 2,
+  [4] = 3,
+  [5] = 4,
+  [6] = 5,
+  [7] = 6,
+  [8] = 7,
+  [9] = 8,
+  [10] = 9,
+  [11] = 10,
+  [22] = 21,
+  [24] = 23,
+  [25] = 24,
+  [26] = 25,
+  [95] = 32,
+  [96] = 33,
+}
+-- Each faction's Era races by bit. The sources write a quest open to a whole faction with the Era
+-- races alone (77, 178), so a race new since then takes it when the mask holds all of its
+-- faction's; a mask of some of them (a race's own quests) stays closed to it (Everything Quests
+-- 2.23.0, `Modules/MapPOI/Available.lua`; a Skyborne saw no pin at
+-- Farmer and Verna Furlbrow, the minimap showed their "!").
+local ERA_RACES = { Alliance = 77, Horde = 178 } -- Human, Dwarf, Night Elf, Gnome; Orc, Undead, Tauren, Troll
+
+-- Whether a race mask lets the character's race take the quest; nil and 0 let every race.
+function Logic.raceAllows(races, state)
+  if not races or races <= 0 then
+    return true
+  end
+  local bit = Logic.RACE_BIT[state.raceID]
+  if bit and hasBit(races, bit) then
+    return true
+  end
+  if bit and bit < 8 then
+    return false -- an Era race: its own bit decides
+  end
+  local side = ERA_RACES[state.faction]
+  if not side then
+    return false
+  end
+  for b = 0, 7 do
+    if hasBit(side, b) and not hasBit(races, b) then
+      return false
+    end
+  end
+  return true
+end
+
 -- Can this character ever take the quest (race, class)?
 function Logic.canEverTake(q, state)
   local races, classes = q.races, q.classes
-  if races and races > 0 and not hasBit(races, state.raceID - 1) then
+  if not Logic.raceAllows(races, state) then
     return false
   end
   if classes and classes > 0 and not hasBit(classes, state.classID - 1) then
@@ -1033,7 +1086,7 @@ end
 -- Why a character can never take a quest: "race" or "class"; nil when it can.
 function Logic.whyNot(q, state)
   local races, classes = q.races, q.classes
-  if races and races > 0 and not hasBit(races, state.raceID - 1) then
+  if not Logic.raceAllows(races, state) then
     return "race"
   end
   if classes and classes > 0 and not hasBit(classes, state.classID - 1) then

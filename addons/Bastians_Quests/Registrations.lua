@@ -10,7 +10,13 @@ local Reg = {}
 ns.Registrations = Reg
 
 local OBJECTIVE_RADIUS = 60 -- world yards, drawn as a soft area around an objective spot
-local HAND_IN_SIZE = 26 -- a done quest's "?" stands out from the map's 16 px pins (ADR 0053)
+local HAND_IN_SIZE = 30 -- a done quest's "?" stands out from the map's 16 px pins (ADR 0053)
+-- A quest to hand in is the game's mark: the bare "?", in gold (its kind's tint), not the tile's
+-- small white one on brown ("I need clear quest drop in indicator
+-- (golden "?") there when I can turn in one quest"). A quest that still runs keeps the grey tile.
+local function handInIcon(complete)
+  return complete and B.UI.GLYPH_PATHS.questActive or B.UI.IconTexture("questActive")
+end
 local COLOR = {
   available = S.C.gold,
   low = S.C.diffGrey, -- only low-level quests here: the game shows no mark (ADR 0051)
@@ -224,6 +230,52 @@ local function giversInView(view, fn)
   end
 end
 
+-- The quests the client offers on the player's map that no giver pin of ours stands for: its own
+-- world map's "!" (Compat.GetAvailableQuests; "I enabled 'quest to take
+-- on map' - but it does not show these two quests - the minimap does"). Not a quest of the log.
+local function clientOffers(view, pins, priority)
+  local map = B.Coords.PlayerMap()
+  if not map then
+    return
+  end
+  local covered = {}
+  for _, pin in ipairs(pins) do
+    for _, qid in ipairs(pin.quests or {}) do
+      covered[qid] = true
+    end
+  end
+  for _, q in ipairs(B.Compat.GetAvailableQuests(map)) do
+    local qid = q.questID
+    if not covered[qid] and not State.log[qid] then
+      covered[qid] = true
+      local continent, wx, wy = B.Coords.ToWorld(map, q.x, q.y)
+      if
+        continent == view.continent
+        and wx >= view.x1
+        and wx <= view.x2
+        and wy >= view.y1
+        and wy <= view.y2
+      then
+        pins[#pins + 1] = {
+          ref = "quest:" .. qid,
+          wx = wx,
+          wy = wy,
+          icon = B.UI.IconTexture("quest"),
+          color = COLOR.available,
+          label = q.name or R.questName(qid),
+          priority = priority,
+          cluster = true,
+          status = "available",
+          quests = { qid },
+          lines = {},
+          client = true, -- the client's own offer, no giver of ours
+          card = Reg.SignCard,
+        }
+      end
+    end
+  end
+end
+
 local function giverPins(view, wanted, priority)
   local pins, seen = {}, {}
   local s = State.ForLogic()
@@ -260,6 +312,9 @@ local function giverPins(view, wanted, priority)
       }
     end
   end)
+  if wanted.available then
+    clientOffers(view, pins, priority)
+  end
   return pins
 end
 
@@ -298,6 +353,7 @@ local function turnInPins(view)
         pin.quests[#pin.quests + 1] = qid
         if e.isComplete and not pin.complete then
           pin.complete, pin.color, pin.priority, pin.size = true, nil, 70, HAND_IN_SIZE
+          pin.icon = handInIcon(true)
         end
       else
         local wx, wy = inView(ref, view)
@@ -306,7 +362,7 @@ local function turnInPins(view)
             ref = ref,
             wx = wx,
             wy = wy,
-            icon = B.UI.IconTexture("questActive"),
+            icon = handInIcon(e.isComplete),
             color = not e.isComplete and COLOR.incomplete or nil,
             size = e.isComplete and HAND_IN_SIZE or nil,
             label = B:Entity(ref):Name(),
@@ -455,7 +511,10 @@ local function registerLayers(mod)
       if not e then
         return nil
       end
-      return { icon = B.UI.IconTexture("questActive"), color = not e.isComplete and COLOR.incomplete or nil }
+      if e.isComplete then
+        return { icon = handInIcon(true), size = HAND_IN_SIZE }
+      end
+      return { icon = handInIcon(false), color = COLOR.incomplete }
     end,
   })
   B:RegisterMapLayer(mod, {
@@ -1297,40 +1356,13 @@ end
 local requestedItems = {} -- itemID -> true while a load is asked for
 Reg.requestedItems = requestedItems
 
-local function statName(key)
-  local s = rawget(_G, key)
-  return type(s) == "string" and s or nil
-end
-
 local function choiceRows(id)
   local rw = Logic.rewards(id)
   local choices = rw and rw.choices or nil
   if not choices or #choices < 2 then
     return nil
   end
-  local prices = B:GetService("prices")
-  local d = data()
-  local list = ns.Worth.choices(choices, {
-    name = function(itemID)
-      return B:Entity("item:" .. itemID):Name()
-    end,
-    info = B.Compat.GetItemInfo,
-    stats = B.Compat.GetItemStats,
-    equipped = B.Compat.GetEquippedItem,
-    statName = statName,
-    price = function(itemID)
-      local p = prices and prices:Price(itemID) or nil
-      return p and p.median or nil
-    end,
-    sell = function(itemID)
-      local info = B.Compat.GetItemInfo(itemID) -- the client's sell price first, the pack's else
-      if info and info.sellPrice and info.sellPrice > 0 then
-        return info.sellPrice
-      end
-      local r = d and d:Get("item", itemID) or nil
-      return r and r.sell or nil
-    end,
-  })
+  local list = ns.Worth.choices(choices, ns.Worth.ClientContext())
   local rows = {}
   for _, c in ipairs(list) do
     if not c.loaded and not requestedItems[c.itemID] and B.Compat.RequestItemData(c.itemID) then

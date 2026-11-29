@@ -5,6 +5,12 @@ local _, ns = ...
 -- Release-note trailers of the commits (ADR 0020), kept by hand where a sentence needs it.
 ns.NEWS = {
   {
+    id = "2.10.0:1",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "Bastian's Campfire shows everything you can add to a fire side by side at the flame, each a click to use, instead of one at a time.",
+  },
+  {
     id = "2.1.0:1",
     date = "2026-11-09",
     version = "2.1.0",

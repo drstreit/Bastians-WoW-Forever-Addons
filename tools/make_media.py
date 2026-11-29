@@ -8,6 +8,8 @@ Writes into `addons/Bastians_Core/Media/`: `Arrow.tga`, a 64x64 arrow with a sha
 against the Excel sheet charm"): `Disc.tga`, a white disc filling the 64x64 square, whose quarters
 are the corners of a rounded fill, and `RingS.tga`, `RingM.tga`, `RingL.tga`, the disc's outline in
 three line weights, so a corner drawn 4, 6 or 10 pixels wide keeps a line of about one pixel.
+`CornerTL.tga`, `CornerTR.tga`, `CornerBL.tga`, `CornerBR.tga` (25.11.2026): the masks that round
+a picture's corners on paper.
 32-bit uncompressed TGA, top-left origin (both clients read TGA addon textures). The edges are 4x4
 supersampled. `--check` exits 1 when a file on disk differs from what this script draws.
 """
@@ -110,6 +112,24 @@ def draw_disc() -> bytes:
     """A white disc touching all four sides: its quarters are the corners of a rounded fill."""
     r = SIZE / 2
     return _tga(_coverage(lambda x, y: (x - r) ** 2 + (y - r) ** 2 <= r * r))
+
+
+def draw_corner(cx: int, cy: int) -> bytes:
+    """A mask for one round corner of a picture (core.md "Paper", 25.11.2026): opaque inside the
+    quarter circle whose centre is the corner of the square opposite the round one, clear outside
+    it. Its two far edges are opaque all along, so a mask that clamps them leaves the rest of the
+    picture whole: the client lays the mask radius x radius over the picture's corner."""
+    r = SIZE
+    return _tga(_coverage(lambda x, y: (x - cx) ** 2 + (y - cy) ** 2 <= r * r))
+
+
+# the four corners of a picture, each named for the corner it rounds (centre opposite it)
+CORNER_FILES = {
+    "CornerTL.tga": (SIZE, SIZE),
+    "CornerTR.tga": (0, SIZE),
+    "CornerBL.tga": (SIZE, 0),
+    "CornerBR.tga": (0, 0),
+}
 
 
 def draw_glow() -> bytes:
@@ -412,6 +432,7 @@ FILES = {
     "Crest.tga": draw_crest,
     "CrestPortrait.tga": draw_crest_portrait,
     **{name: (lambda w=w: draw_ring(w)) for name, w in RING_WIDTHS.items()},
+    **{name: (lambda c=c: draw_corner(*c)) for name, c in CORNER_FILES.items()},
     **GLYPH_FILES,
     **TILE_FILES,
 }

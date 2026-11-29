@@ -164,7 +164,7 @@ end
 
 -- S2: the player, friends, guild, group (asked once a minute per sender), and every contact.
 function Chat.Trusted(sender)
-  local convo = mod.db.global.convos[sender]
+  local convo = ns.People.Convo(ns.People.KeyFor(sender) or sender)
   if convo and Model.HasOwnLine(convo) then
     return true
   end
@@ -248,22 +248,31 @@ function Chat.Relation(name)
   return r.rel
 end
 
--- The words that make a line the player's (plan §2.2): the character's name, the guild's name,
--- the player's own words (the profile's `mentions`, separated by commas). Lowercase.
-function Chat.MentionWords()
-  local out = {}
-  local function add(word)
-    if type(word) == "string" and word ~= "" then
-      out[#out + 1] = word:lower()
+-- The words that make a line the player's (chat.md "The Inbox", ADR 0094): the character's
+-- name, the alts' names (Bastian's Alts through Core's `account` service, when it is there), the
+-- words the player added (`chat.levels.names`, and the old `mentions` list until CR7 moves it).
+-- Lowercase. ~~The guild's name~~ (until 27.11.2026: the reboot names the player only).
+function Chat.AltNames()
+  local account = B:GetService("account")
+  if account and type(account.Names) == "function" then
+    local ok, names = pcall(account.Names, account)
+    if ok and type(names) == "table" then
+      return names
     end
   end
-  local me = Compat.PlayerName()
-  add(me and (me:match("^([^%-]+)") or me))
-  add(Compat.GuildName())
-  for word in string.gmatch(mod.db.profile.mentions or "", "[^,]+") do
-    add(strtrim(word))
+  return nil
+end
+
+function Chat.MentionWords()
+  local words = {}
+  local levels = type(mod.db.profile.chat) == "table" and mod.db.profile.chat.levels or nil
+  for _, word in ipairs(type(levels) == "table" and type(levels.names) == "table" and levels.names or {}) do
+    words[#words + 1] = word
   end
-  return out
+  for word in string.gmatch(mod.db.profile.mentions or "", "[^,]+") do
+    words[#words + 1] = strtrim(word)
+  end
+  return ns.Levels.PlayerNames(Compat.PlayerName(), Chat.AltNames(), words)
 end
 
 -- What the pure modules need to sort a line, built once (the mentions renewed once a minute).
@@ -498,7 +507,116 @@ function Chat.Record(line, junk, repeated)
   rec.via = ns.Requests.Via(rec) -- a line Courtesy or Gestures sent (V6)
   store:Add(rec)
   ns.Away.OnRecord(rec) -- while away, the whisper's answer (V10)
+  ns.Share.OnRecord(rec) -- an offer or a group post heard: passed on to the suite's players (ADR 0095)
+  Chat.KeepHistory(rec) -- the history across sessions (ADR 0094 §13)
   return rec
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The history across sessions (ADR 0094 §13, chat.md "The history"): Bastians_Chat_History's
+-- saved variables, written by Chat (the addon holds no logic). Without that addon nothing is kept
+-- and the views show the session only.
+-- ---------------------------------------------------------------------------------------------
+
+Chat.HISTORY_ADDON = "Bastians_Chat_History"
+Chat.KEEP_EVERY = 3600 -- seconds: the history's rules run at the start and once an hour
+local kept -- BastiansChatHistoryDB while the addon is there
+
+function Chat.History()
+  return kept
+end
+
+function Chat.AttachHistory()
+  -- switched on and loaded: only a loaded addon's saved variables are written (since CR2 the
+  -- people live there; a table the client never saves would lose them at the logout)
+  local info = B.Compat.IsAddOnEnabled(Chat.HISTORY_ADDON) and B.Compat.GetAddOnInfo(Chat.HISTORY_ADDON)
+  if not (info and info.loaded) then
+    kept = nil
+    return nil
+  end
+  kept = ns.History.Ensure(rawget(_G, "BastiansChatHistoryDB"))
+  rawset(_G, "BastiansChatHistoryDB", kept) -- the client saves it with the history's addon
+  ns.History.Keep(kept, time())
+  if not Chat.keepTicker then
+    Chat.keepTicker = C_Timer.NewTicker(Chat.KEEP_EVERY, function()
+      if kept then
+        ns.History.Keep(kept, time())
+      end
+    end)
+  end
+  return kept
+end
+
+-- At the logout (and a /reload): the history the client writes is the packed copy, one string a
+-- line (History.Pack), the guard run once more first; the tables in memory stay. A failure leaves
+-- the tables' form, which the next start reads too.
+function Chat.PackHistory()
+  if not kept then
+    return nil
+  end
+  local ok, packed = pcall(function()
+    ns.History.Guard(kept, time())
+    return ns.History.Pack(kept)
+  end)
+  if not ok then
+    Chat.Note("history pack", packed)
+    return nil
+  end
+  rawset(_G, "BastiansChatHistoryDB", packed)
+  if ns.History.Constants(kept) > ns.History.BUDGET then
+    B:Log(mod, "warn", "the history is over its budget though no guild line is left: the people fill it")
+  end
+  return packed
+end
+
+-- A stored record into the history by its kind (public, guild, raid, party; never a whisper, a
+-- game line, a secret or a Battle.net line).
+function Chat.KeepHistory(rec)
+  if not kept then
+    return false
+  end
+  local kind = ns.History.KindOf(rec)
+  if not kind then
+    if rec.chatType == "SYSTEM" then
+      ns.People.OnInfo(rec.body) -- the game's "Trade complete." (CR2: a trade counted)
+    end
+    return false
+  end
+  local place = ns.Levels.Place(rec)
+  ns.People.Heard(rec, place.key) -- a contact's line kept with them for ever (CR2)
+  local line = ns.History.Line(rec, place.key, ns.Levels.Names(rec))
+  return ns.History.Add(kept, kind, line, kind == "guild" and Compat.GuildName() or nil)
+end
+
+-- /bchat history: what the history holds, as counts.
+function Chat.SayHistory()
+  if not kept then
+    B:Say(L["Chat keeps no history: Bastian's Chat History is not installed or not enabled."])
+    return
+  end
+  B:Say(Chat.HistoryWords())
+end
+
+-- The history in words (/bchat history, the options' line): the lines per list, the people, the
+-- size of the client's file about.
+function Chat.HistoryWords()
+  if not kept then
+    return L["Chat keeps no history: Bastian's Chat History is not installed or not enabled."]
+  end
+  local c = ns.History.Counts(kept)
+  local kb = math.floor(ns.History.Size(kept) / 1024 + 0.5)
+  local cut = type(kept.cut) == "table" and (kept.cut.n or 0) or 0
+  local size = kb >= 1024 and L["%.1f MB"]:format(kb / 1024) or L["%d KB"]:format(kb)
+  return L["Chat's history: %d public lines, %d guild, %d raid, %d party, %d naming you; %d people with %d lines; about %s."]:format( -- luacheck: ignore 631 (a locale key stays one literal)
+    c.public,
+    c.guild,
+    c.raid,
+    c.party,
+    c.hits,
+    c.people,
+    c.peopleLines,
+    size
+  ) .. (cut > 0 and (" " .. L["%d of the oldest guild lines went to keep the file readable."]:format(cut)) or "") -- luacheck: ignore 631 (a locale key stays one literal)
 end
 
 -- /bchat store: what the store holds, as counts (never a name or a word).
@@ -518,6 +636,9 @@ end
 
 -- A captured line: the spam verdict, then the conversations (a whisper) and the tabs.
 function Chat.Route(line)
+  if ns.Channels.Drops(line) then
+    return "quiet" -- an addon channel's line or notice, the notice of our own join (ADR 0095)
+  end
   local verdict, foldKey
   if not line.secret and Chat.IsMuted(line) and not spam.allowed[line.sender] then
     verdict = { action = "junk", reason = "muted" } -- muted in this channel (V33)
@@ -601,6 +722,7 @@ local function remember(key)
 end
 
 local me -- the player's "Name-Realm", read at the start
+local NOTICES = { CHANNEL_NOTICE = true, CHANNEL_NOTICE_USER = true }
 
 -- The line a frame shows, as the model's line, or nil when it is not ours to take.
 function Chat.Line(frame, text, r, g, b)
@@ -643,7 +765,10 @@ function Chat.Line(frame, text, r, g, b)
     bnID = ev and ev.bnID,
     guid = ev and ev.guid,
     flags = ev and ev.flags,
-    msg = ev and ev.msg,
+    -- a channel notice's first argument is the client's token ("YOU_CHANGED", "SUSPENDED"); its
+    -- words are the line the frame shows (the game's CHAT_<token>_NOTICE with the channel), so the
+    -- notice keeps those
+    msg = ev and not NOTICES[chatType] and ev.msg or nil,
     secret = (ev and ev.secret) or Compat.IsSecret(text),
   }
   if not line.secret then
@@ -927,6 +1052,10 @@ local function onBoxHistory(box, text)
     Keys.Remember(mod.db.char.history, Keys.WithChannel(text, Compat.ChatHead(box)))
     if typed[box] then
       typed[box].walk = nil -- sent: the next Up starts from the newest line
+    end
+    -- the board's Enter writes where this line went (CR1.1)
+    if ns.Front.OnBarSent then
+      ns.Front.OnBarSent(box)
     end
   end
 end
@@ -1469,9 +1598,14 @@ mod = B:NewModule("Chat", {
       mentions = "", -- the player's own words that make a line theirs (plan-chat-v3.md §2.2)
       watch = { items = {}, dungeons = {} }, -- the player's own watch list (§10.3, V19)
       watchRange = false, -- a group for the player's level pings too (V19; a city would ping a lot)
-      -- the main window: the two decks (plan-chat-two-decks.md), the Inbox of version 3 or the
-      -- tabs of version 2 (both until V35)
-      layoutKind = "decks",
+      -- the main window: the board (ADR 0094, CR1); the two decks (plan-chat-two-decks.md) and
+      -- the Inbox of version 3 until CR7, the tabs of version 2 until V35
+      layoutKind = "board",
+      -- the reboot's settings (plan-chat-reboot.md §3): the Inbox's levels, the board
+      chat = {
+        levels = { byKind = {}, override = {}, nameAlways = true, names = {} },
+        board = { order = {}, favs = {}, hidden = false, inboxMode = "timeline" },
+      },
       combatFade = false,
       collectorLocked = false, -- the fight's collector can be dragged (V20)
       -- a sound per kind of request and per stream (V24): none by default, the game rings itself
@@ -1508,6 +1642,8 @@ mod = B:NewModule("Chat", {
       convoSide = "right", -- the player's runs in a conversation: right or left (plan-chat-one-window §3.1)
       convoTint = false, -- a faint ground under each run
       inputFollows = true, -- the input line follows the place shown (a person, the guild, the group)
+      autoJoin = true, -- every channel the game offers here, joined by Chat (ADR 0095)
+      share = true, -- Trade and LFG shared with the suite's players (ADR 0095)
     },
     char = { scrollback = {}, whispers = {}, history = {}, drafts = {} },
     global = { convos = {} },
@@ -1763,6 +1899,37 @@ mod = B:NewModule("Chat", {
         ns.Junk.Show()
       end,
     },
+    { type = "header", label = L["Channels"] },
+    {
+      type = "toggle",
+      key = "autoJoin",
+      label = L["Join every channel the game offers"],
+      desc = L["LookingForGroup everywhere, Trade and Services in the capitals; a channel you leave stays left."], -- luacheck: ignore 631 (a locale key stays one literal)
+      set = function(v, m)
+        m.db.profile.autoJoin = v and true or false
+        if v then
+          ns.Channels.Ensure()
+        end
+      end,
+    },
+    {
+      type = "toggle",
+      key = "share",
+      label = L["Share Trade and LFG with the suite's players"],
+      desc = L["Offers and group posts you hear go to the suite's other players, theirs come to your Trade and LFG."], -- luacheck: ignore 631 (a locale key stays one literal)
+      set = function(v, m)
+        m.db.profile.share = v and true or false
+        ns.Share.Apply()
+      end,
+    },
+    {
+      type = "execute",
+      label = L["Channels"],
+      desc = L["Every channel here and yours, with Join and Leave."],
+      func = function()
+        ns.Channels.Show()
+      end,
+    },
     { type = "header", label = L["Whispers"] },
     {
       type = "toggle",
@@ -1781,6 +1948,7 @@ mod = B:NewModule("Chat", {
       type = "range",
       key = "msgDays",
       label = L["Days of history"],
+      desc = L["Without Bastian's Chat History: how long the conversations are kept. With it, the people's lines are kept for ever."], -- luacheck: ignore 631 (a locale key stays one literal)
       min = 1,
       max = 90,
       step = 1,
@@ -1789,6 +1957,13 @@ mod = B:NewModule("Chat", {
       end,
       set = function(v, m)
         m.db.profile.messenger.days = v
+      end,
+    },
+    -- what the history holds and its size (plan-chat-reboot.md CR2; the Rules window comes with CR7)
+    {
+      type = "note",
+      text = function()
+        return Chat.HistoryWords()
       end,
     },
   }),
@@ -1832,8 +2007,12 @@ mod = B:NewModule("Chat", {
       end
     end)
     guard("feed", ns.Feed.Register, self)
+    guard("history", Chat.AttachHistory) -- the history across sessions (ADR 0094 §13)
+    guard("channels", ns.Channels.Attach, self) -- every game channel, the window (ADR 0095)
+    guard("share", ns.Share.Attach, self) -- Trade and LFG shared by the suite's players (ADR 0095)
     guard("places", ns.Places.Attach) -- the places in windows of their own (V32)
     guard("requests", ns.Requests.Attach, self) -- the game's requests and Courtesy's moments (V6)
+    guard("people", ns.People.Attach, self) -- a trade's money and its end, for the record (CR2)
     guard("combat", ns.Combat.Attach) -- the fight's toasts and collector (V11)
     guard("sounds", function() -- the requests' and the streams' sounds (V24)
       if not soundsAttached then
@@ -1870,6 +2049,18 @@ mod = B:NewModule("Chat", {
       end
       ns.Decks.Migrate(p)
       ns.Decks.Attach()
+    end)
+    -- once per profile: the board takes the decks' and the Inbox's place (ADR 0094, CR1); both
+    -- stay behind /bchat decks and /bchat inbox until CR7, the tabs behind /bchat tabs
+    guard("board", function()
+      local p = self.db.profile
+      if not p.boardOffered then
+        p.boardOffered = true
+        if p.layoutKind == "decks" or p.layoutKind == "inbox" then
+          p.layoutKind = "board"
+        end
+      end
+      ns.Board.Attach()
     end)
     for _, key in ipairs({ "scrollback", "history", "drafts" }) do
       self.db.char[key] = type(self.db.char[key]) == "table" and self.db.char[key] or {}
@@ -1923,18 +2114,23 @@ mod = B:NewModule("Chat", {
     guard("group", function()
       self:RegisterEvent("GROUP_ROSTER_UPDATE", function()
         if active then
+          ns.People.OnGroup() -- every member a contact (CR2)
           ns.Decks.OnGroup()
+          ns.Board.OnGroup()
         end
       end)
     end)
     self:RegisterEvent("PLAYER_LOGOUT", function()
       if active and ns.View.LayoutKind() == "decks" then
         ns.Decks.KeepDraft() -- a half-typed whisper stays with its person (plan §4)
+      elseif active and ns.View.LayoutKind() == "board" then
+        ns.Board.KeepDraft()
       end
       if not reloading then
         -- the game's public channels end with the session, and tabs marked not to keep
         Model.DropPublic(self.db.char.scrollback, self.db.profile.tabs)
       end
+      Chat.PackHistory() -- the history written one string a line (plan-chat-reboot.md §8)
     end)
     self:On("BASTIANS_QUESTS_CHANGED", function()
       Chat.WatchChanged() -- what the quests still need (V19)
@@ -1985,6 +2181,9 @@ mod.Rows, mod.Cards, mod.Inbox, mod.Requests = ns.Rows, ns.Cards, ns.Inbox, ns.R
 mod.Ledger, mod.Answers, mod.Combat, mod.Away = ns.Ledger, ns.Answers, ns.Combat, ns.Away
 mod.Views, mod.Asks, mod.Find, mod.Menus, mod.Places = ns.Views, ns.Asks, ns.Find, ns.Menus, ns.Places
 mod.Decks, mod.Basics, mod.Fights, mod.Front = ns.Decks, ns.Basics, ns.Fights, ns.Front
+mod.Levels, mod.Faces, mod.Board = ns.Levels, ns.Faces, ns.Board -- the reboot (ADR 0094)
+mod.Channels, mod.Share = ns.Channels, ns.Share -- every channel, the shared feed (ADR 0095)
+mod.History, mod.Finder = ns.History, ns.Finder -- the history, the finder (ADR 0094 §13, CR2)
 
 B:DeclareMessage("BASTIANS_MOMENT_REOPEN") -- a card asks Courtesy for its ring again (V6, §16)
 
@@ -2004,21 +2203,29 @@ SlashCmdList.BASTIANSCHAT = function(msg)
   if cmd == "copy" then
     ns.View.CopyTab()
   elseif cmd == "msg" or cmd == "messenger" or cmd == "people" then
-    ns.Front.ShowPeople() -- the conversations are places of the one window (V30)
+    if ns.View.LayoutKind() == "board" then
+      ns.Finder.Toggle() -- the finder (CR2)
+    else
+      ns.Front.ShowPeople() -- the conversations are places of the one window (V30)
+    end
   elseif cmd == "junk" then
     ns.Junk.Toggle()
   elseif cmd == "store" then
     Chat.SayStore()
+  elseif cmd == "history" then
+    Chat.SayHistory()
   elseif cmd == "errors" then
     Chat.SayErrors()
   elseif cmd == "back" then
     ns.Away.Stop()
   elseif cmd == "collector" then
     ns.Combat.ResetCollector() -- back on the chat window's edge (V20)
-  elseif cmd == "inbox" or cmd == "tabs" or cmd == "decks" then
+  elseif cmd == "inbox" or cmd == "tabs" or cmd == "decks" or cmd == "board" then
     ns.View.SetLayout(cmd)
   elseif cmd == "log" then
     ns.Basics.ToggleLog() -- the game's combat log window (I1)
+  elseif cmd == "channels" then
+    ns.Channels.Toggle() -- every channel here and the player's own (ADR 0095)
   elseif cmd == "switchboard" then
     ns.View.SetLayout("inbox") -- the Switchboard went in V31; its places are the window's
   else

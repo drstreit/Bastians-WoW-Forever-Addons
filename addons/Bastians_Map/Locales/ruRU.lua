@@ -14,6 +14,8 @@ ns.L:Register("ruRU", {
   ["Auction House"] = "Аукционный дом",
   ["Inn"] = "Таверна",
   ["Flight master"] = "Распорядитель полётов",
+  ["Alliance"] = "Альянс",
+  ["Horde"] = "Орда",
   ["Stable"] = "Стойла",
   ["and %d more"] = "и ещё %d",
   ["City & dungeon map"] = "Карта городов и подземелий",

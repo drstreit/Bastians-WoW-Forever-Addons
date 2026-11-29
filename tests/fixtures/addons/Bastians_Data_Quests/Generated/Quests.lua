@@ -9,7 +9,7 @@ B.deferred[#B.deferred + 1] = {
   {
     attunement = {
       fargodeep = [=[{ "The Fargodeep Attunement", "Alliance", true, "fixture: the mine chain", { { "quest", 62, "The Fargodeep Mine" }, { "quest", 76, "The Jasperlode Mine" }, { "quest", 11, "Riverpaw Gnoll Bounty" } }, "config", 36 }]=],
-      ["gnoll-claw"] = [=[{ "The Gnoll Claw", "both", false, nil, { { "item", 1931, "Huge Gnoll Claw" }, { "rep", 529, "Argent Dawn", 6 }, { "quest", 176, "Wanted: \"Hogger\"" } }, "config" }]=],
+      ["gnoll-claw"] = [=[{ "The Gnoll Claw", "both", false, nil, { { "item", 1931, "Huge Gnoll Claw" }, { "rep", 529, "Argent Dawn", 6 }, { "quest", 176, "Wanted: \"Hogger\"" } }, "config", 249 }]=],
     },
     build = "fixture",
     client = "forever",

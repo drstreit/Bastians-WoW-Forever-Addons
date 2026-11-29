@@ -243,9 +243,11 @@ local function newTile(parent)
   local t = CreateFrame("Button", nil, parent)
   t.ground = S.roundFill(t, S.C.folioBarTop, Cabinet.RADIUS)
   t.paper = S.roundFill(t, S.C.folioPaper, Cabinet.RADIUS, "BORDER")
-  t.pic = Picture.New(t)
+  -- the picture fills the tile: it takes the tile's four round corners, the fade its two lower
+  t.pic = Picture.New(t, nil, { corners = "all", radius = Cabinet.RADIUS })
   t.pic:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
   t.shade = S.fade(t, 7, "folioShade")
+  S.roundTexture(S.roundCorners(t.shade, { corners = "bottom", radius = Cabinet.RADIUS }), t.shade.tex)
   t.shade:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 0, 0)
   t.shade:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 0, 0)
   -- the camp item's mat and what lies on it

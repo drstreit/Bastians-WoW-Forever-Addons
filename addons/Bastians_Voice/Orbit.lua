@@ -1,10 +1,9 @@
 -- Bastian's Orbiter, the round panel (voice.md §3 and §5): the hub's controls in the middle, around
--- it what can be heard and done here: the zone, the dungeon, the areas on the inner orbit; quest
--- givers with their quests as moons, bosses and readables on the outer one. Compact at rest, wide
--- while the pointer is over it, growing around its own centre; sized from the screen, moved by
--- dragging its rim, the place kept as the nearest screen corner. In a conversation (Talk.lua) the
--- same panel shows the NPC's quests and what to say. Bubbles keep their identity between renders
--- (a face is never torn down for the same creature), and a render with nothing new is skipped.
+-- it what can be heard here: the zone, the dungeon, the areas on the inner orbit; bosses and
+-- readables on the outer one. Compact at rest, wide while the pointer is over it, growing around
+-- its own centre; sized from the screen, moved by dragging its rim, the place kept as the nearest
+-- screen corner. Bubbles keep their identity between renders, and a render with nothing new is
+-- skipped. No quests and no talk on it (ADR 0091, 25.11.2026).
 local _, ns = ...
 local B = Bastians
 local L = ns.L
@@ -33,42 +32,28 @@ local TOKEN = {
   zone = "typeZone",
   area = "typeZone",
   dungeon = "typeChain",
-  npc = "typeNpc",
-  object = "typeObject",
-  quest = "typeQuest",
   boss = "bad",
   read = "typeObject",
   plus = "dim",
-  act = "accent",
-  say = "typeNpc",
 }
--- The glyph in a bubble (B.UI.IconTexture kinds; a giver shows its face instead).
+-- The glyph in a bubble (B.UI.IconTexture kinds).
 local GLYPH = {
   zone = "zone",
   area = "zone",
   dungeon = "keep",
   read = "ledger",
-  object = "object",
-  say = "other",
 }
--- "!" to take, "?" to hand in, a grey "?" while it runs (the game's own marks; the owner, Forever
--- 24.11.2026: the "?" stood for running quests, "normally the sign of a quest ready to bring in")
-local STATUS_GLYPH = { available = "quest", log = "questActive", ready = "questActive" }
-local GREY_STATUS = { log = true }
-local MAX_FACES = 7
 
 local frame, hub, progress
 local byKey, free = {}, {} -- the bubbles: by the key of the item they show, and the spare ones
 local shown = {} -- the bubbles drawn by the last render, in layout order
 local gliding = {} -- the bubbles on their way to a new slot: [bubble] = true (Orbit.OnUpdate)
-local faceCount = 0
 local state = {
   k = COMPACT,
   target = COMPACT,
   wide = false,
   settle = nil,
   moving = false,
-  talk = nil,
   hovering = 0,
   center = nil, -- { x, y } in UI units from the screen's bottom left
   note = nil,
@@ -111,23 +96,6 @@ end
 local function withHeard(item)
   item.heard = item.line ~= nil and Voice.IsHeard(item.line.key) or false
   return item
-end
-
--- The bearing and distance of an entity's first place from the player.
-local function whereIs(ref, continent, wx, wy, facing)
-  if not (ref and continent) then
-    return nil, nil
-  end
-  local place = B:Entity(ref):Locations()[1]
-  if not (place and place.map and place.x and place.y) then
-    return nil, nil
-  end
-  local c, tx, ty = B.Coords.ToWorld(place.map, place.x, place.y)
-  if c ~= continent then
-    return nil, nil
-  end
-  local dx, dy = tx - wx, ty - wy
-  return Model.Bearing(wx, wy, facing, tx, ty), math.sqrt(dx * dx + dy * dy)
 end
 
 -- The places: the dungeon, the zone, the area the player stands in, the zone's other areas with a
@@ -208,95 +176,6 @@ local function collectPlaces(uiMapID, instanceMap, instanceName)
   return places
 end
 
--- The zone a quest's hand-in NPC stands in, or nil.
-local function enderZone(d, q)
-  local ref = q.ends and q.ends[1]
-  if type(ref) ~= "string" then
-    return nil
-  end
-  local typ, id = B.Entity.Parse(ref)
-  local r = typ == "npc" and d:Get("npc", id)
-  return r and r.zone or nil
-end
-
--- The quest givers of the zone with their quests (in the log, ready to hand in, to take), each
--- giver at its bearing from the player.
-local function collectGivers(uiMapID, continent, wx, wy, facing)
-  local d = data()
-  if not (d and uiMapID) then
-    return {}
-  end
-  local level = UnitLevel("player")
-  local log = {}
-  for _, e in ipairs(B.Compat.GetQuestLogEntries() or {}) do
-    if e.questID then
-      log[e.questID] = e
-    end
-  end
-  local givers, order = {}, {}
-  local function add(questID, status)
-    local q = d:Get("quest", questID)
-    if not q then
-      return
-    end
-    local giverRef = status == "ready" and q.ends and q.ends[1] or q.starts and q.starts[1]
-    if type(giverRef) ~= "string" then
-      return
-    end
-    local typ, id = B.Entity.Parse(giverRef)
-    if typ ~= "npc" and typ ~= "object" then
-      return
-    end
-    local giver = givers[giverRef]
-    if not giver then
-      local bearing, distance = whereIs(giverRef, continent, wx, wy, facing)
-      giver = {
-        kind = typ,
-        size = "giver",
-        ref = giverRef,
-        title = B:Entity(giverRef):Name() or giverRef,
-        creature = typ == "npc" and id or nil,
-        bearing = bearing,
-        distance = distance,
-        quests = {},
-      }
-      givers[giverRef] = giver
-      order[#order + 1] = giver
-    end
-    local ref = "quest:" .. questID
-    giver.quests[#giver.quests + 1] = withHeard({
-      kind = "quest",
-      ref = ref,
-      title = q.name or B:Entity(ref):Name() or ref,
-      status = status,
-      line = Voice.Line(ref),
-      questID = questID,
-    })
-  end
-  local seen = {}
-  for id, e in pairs(log) do
-    local q = d:Get("quest", id)
-    if q and (q.zone == uiMapID or enderZone(d, q) == uiMapID) then
-      seen[id] = true
-      add(id, Model.QuestStatus(q, e, false, level))
-    end
-  end
-  for _, id in ipairs(d:Index("quest.byZone", uiMapID) or {}) do
-    if not seen[id] and not log[id] then
-      local q = d:Get("quest", id)
-      local status = Model.QuestStatus(q, nil, B.Compat.IsQuestCompleted(id), level)
-      if status then
-        add(id, status)
-      end
-    end
-  end
-  for _, giver in ipairs(order) do
-    Model.Order(giver.quests)
-    giver.status = giver.quests[1] and giver.quests[1].status or nil
-  end
-  return order
-end
-
 -- The bosses of the instance (their stories) and the readables Spoken lists for the zone.
 local function collectOthers(uiMapID, instanceMap)
   local out = {}
@@ -331,16 +210,13 @@ local function collectOthers(uiMapID, instanceMap)
   return out
 end
 
--- Everything the orbit shows now: places, outer. Pure data for the renderer and the tests.
+-- Everything the ring shows now: places, outer. Pure data for the renderer and the tests.
 function Orbit.Collect()
-  local continent, wx, wy, uiMapID = B.Coords.Player()
+  local _, wx, wy, uiMapID = B.Coords.Player()
   local facing = B.Compat.GetPlayerFacing()
   local instanceMap, instanceName = B.Compat.InstanceMap()
   local places = collectPlaces(uiMapID, instanceMap, instanceName)
-  local outer = collectGivers(uiMapID, continent, wx, wy, facing)
-  for _, o in ipairs(collectOthers(uiMapID, instanceMap)) do
-    outer[#outer + 1] = o
-  end
+  local outer = collectOthers(uiMapID, instanceMap)
   Model.Order(outer)
   lastPos = { wx = wx, wy = wy, facing = facing }
   return places, outer
@@ -384,89 +260,20 @@ local KIND_WORDS = {
   zone = "Zone lore",
   area = "Area lore",
   dungeon = "Dungeon story",
-  npc = "Quest giver",
-  object = "Quest giver",
-  quest = "Quest",
   boss = "Boss story",
   read = "Readable",
-  act = "Answer",
-  say = "Say",
 }
-
-local TIP_ROWS = 8 -- tooltip rows of a quest (the chain, money, reputation, items) at most
-local TIP_QUESTS = 3 -- quests a giver's tooltip details; the rest as "... and n more"
 
 local function tip(bubble)
   local item = bubble.item
-  -- a quest mark shows the quest sheet beside the ring (ADR 0053), the tooltip stays without it
-  local sheet = item and item.kind == "quest" and item.ref and B:GetService("questSheet")
-  if sheet then
-    state.sheetShown = sheet
-    -- on the side with room: the ring can stand anywhere
-    local side = state.center and state.center.x > UIParent:GetWidth() / 2 and "LEFT" or "RIGHT"
-    sheet:Preview(item.ref, { anchor = frame, side = side, title = item.title, detail = item.detail })
-    return
-  end
   if not (item and GameTooltip) then
     return
   end
   GameTooltip:SetOwner(bubble, "ANCHOR_RIGHT")
-  -- a reward says what it is: the game's whole item tooltip
-  if item.itemID and GameTooltip.SetItemByID then
-    GameTooltip:SetItemByID(item.itemID)
-    if item.hint then
-      S.TipLine(GameTooltip, item.hint, "tipDim")
-    end
-    GameTooltip:Show()
-    return
-  end
   S.TipLine(GameTooltip, item.title or "?", "tipText")
   local words = KIND_WORDS[item.kind] and L[KIND_WORDS[item.kind]] or nil
-  if item.kind == "quest" then
-    local status = { available = L["To take"], log = L["In your log"], ready = L["Ready to hand in"] }
-    words = status[item.status] or words
-    if item.giver then
-      words = words .. ", " .. item.giver
-    end
-  end
   if words then
     S.TipLine(GameTooltip, words, "tipGold")
-  end
-  -- what the quest earns and where it sits in its chain (the marks
-  -- showed no reward): Quests' tooltip rows through Core, on a moon and under a giver's quests
-  if item.kind == "quest" and item.ref and B.UI.TipRows then
-    B.UI.TipRows(GameTooltip, item.ref, TIP_ROWS)
-  end
-  if item.quests then
-    local lines = 0
-    for _, q in ipairs(item.quests) do
-      if q.line then
-        lines = lines + 1
-      end
-    end
-    S.TipLine(GameTooltip, string.format(L["%d quests, %d with a voice line"], #item.quests, lines), "tipDim")
-    if lines > 0 then
-      S.TipLine(GameTooltip, L["Click plays the first unheard line"], "tipDim")
-    end
-    local status = { available = L["To take"], log = L["In your log"], ready = L["Ready to hand in"] }
-    for i, q in ipairs(item.quests) do
-      if i > TIP_QUESTS then
-        S.TipLine(GameTooltip, string.format(L["... and %d more"], #item.quests - TIP_QUESTS), "tipDim")
-        break
-      end
-      GameTooltip:AddLine(" ")
-      S.TipLine(
-        GameTooltip,
-        (q.title or "?") .. (status[q.status] and (", " .. status[q.status]) or ""),
-        "tipText"
-      )
-      if q.ref and B.UI.TipRows then
-        B.UI.TipRows(GameTooltip, q.ref, TIP_ROWS)
-      end
-    end
-  end
-  if item.distance then
-    S.TipLine(GameTooltip, B.UI.Distance(item.distance), "tipDim")
   end
   if item.line then
     local clip = item.line.clip or (item.line.pages and item.line.pages[1])
@@ -480,7 +287,7 @@ local function tip(bubble)
       S.TipLine(GameTooltip, L["Voice line"], "tipDim")
     end
     S.TipLine(GameTooltip, item.heard and L["Heard"] or L["Not heard yet"], "tipDim")
-  elseif item.kind == "quest" or item.kind == "zone" or item.kind == "area" or item.kind == "boss" then
+  elseif item.kind == "zone" or item.kind == "area" or item.kind == "boss" then
     S.TipLine(
       GameTooltip,
       SD.Spoken() and L["No voice line in the installed packs"] or L["Spoken is not installed"],
@@ -498,10 +305,6 @@ local function tip(bubble)
 end
 
 local function hideTip()
-  if state.sheetShown then
-    state.sheetShown:EndPreview()
-    state.sheetShown = nil
-  end
   if GameTooltip then
     GameTooltip:Hide()
   end
@@ -521,37 +324,6 @@ function Orbit.Note(text)
   Orbit.RefreshHub()
 end
 
--- A face: Spoken's round speaker face where the player has it, else our own model under a ring.
--- The same creature on the same bubble keeps its face (no flicker on a render).
-local function face(bubble, creature)
-  local f = bubble.face
-  if not f then
-    local Spoken = SD.Spoken()
-    if Spoken and Spoken.CreateSpeakerFace then
-      f = Spoken:CreateSpeakerFace(bubble, bubble:GetWidth())
-      f.spoken = true
-    else
-      f = CreateFrame("PlayerModel", nil, bubble)
-      f.ringOver = ring(f, token("typeNpc"), 1, "OVERLAY")
-    end
-    f:SetPoint("CENTER")
-    bubble.face = f
-  end
-  f:SetSize(bubble:GetWidth(), bubble:GetHeight())
-  if f.shownCreature ~= creature then
-    if f.spoken then
-      f:SetSpeaker({ creatureID = creature })
-    else
-      f:SetCreature(creature)
-    end
-    f.shownCreature = creature
-  end
-  if not f:IsShown() then
-    f:Show()
-  end
-  faceCount = faceCount + 1
-end
-
 local function onBubbleClick(bubble, button)
   local item = bubble.item
   if not item then
@@ -569,47 +341,25 @@ local function onBubbleClick(bubble, button)
     return
   end
   local queue = B.Compat.ModifierDown("shift")
-  local target = item
-  if item.quests then
-    target = nil
-    for _, q in ipairs(item.quests) do
-      if q.line and not q.heard then
-        target = q
-        break
-      end
-    end
-    if not target then
-      for _, q in ipairs(item.quests) do
-        if q.line then
-          target = q
-          break
-        end
-      end
-    end
-    if not target then
-      Orbit.Note(string.format(L["%s: no voice line for these quests"], item.title or "?"))
-      return
-    end
-  end
-  if not target.line then
+  if not item.line then
     if not SD.Spoken() and not Voice.TtsOn() then
       Orbit.Note(L["Spoken is not installed: nothing to play"])
     else
-      Orbit.Note(string.format(L["%s: no voice line in the installed packs"], target.title or "?"))
+      Orbit.Note(string.format(L["%s: no voice line in the installed packs"], item.title or "?"))
     end
     return
   end
-  if Voice.Playing(target.line) then
-    Voice.Stop(target.line)
-    Orbit.Note(string.format(L["Stopped: %s"], target.title or "?"))
+  if Voice.Playing(item.line) then
+    Voice.Stop(item.line)
+    Orbit.Note(string.format(L["Stopped: %s"], item.title or "?"))
   else
-    local ok, why = Voice.Play(target.line, queue)
+    local ok, why = Voice.Play(item.line, queue)
     if ok then
-      Orbit.Note(string.format(queue and L["Queued: %s"] or L["Playing: %s"], target.title or "?"))
+      Orbit.Note(string.format(queue and L["Queued: %s"] or L["Playing: %s"], item.title or "?"))
     elseif why == "refused" then
       Orbit.Note(L["Spoken did not take the line"])
     else
-      Orbit.Note(string.format(L["%s: no voice line in the installed packs"], target.title or "?"))
+      Orbit.Note(string.format(L["%s: no voice line in the installed packs"], item.title or "?"))
     end
   end
   Orbit.Refresh()
@@ -656,8 +406,8 @@ local function newBubble()
   return b
 end
 
--- The key a bubble is kept under between renders: the item's own when it names one (a greeting's
--- place in its list), else its thing, its line or its kind and title.
+-- The key a bubble is kept under between renders: the item's own when it names one, else its
+-- thing, its line or its kind and title.
 local function itemKey(item)
   return item.key
     or item.ref
@@ -667,26 +417,25 @@ end
 
 local function paint(b, item, playing)
   b.playing = playing
-  local kind = item.kind == "quest" and "quest" or item.kind
-  local color = token(TOKEN[kind] or "text")
+  local color = token(TOKEN[item.kind] or "text")
   local hasLine = item.line ~= nil
-  -- what plays or was chosen is unmistakable ("it needs to be very
-  -- clear what is active - coloured"): the bubble filled with the accent, a bright ring, its
-  -- mark and words in the ground colour
-  local active = (playing or item.chosen) and true or false
+  -- what plays is unmistakable ("it needs to be very clear what is
+  -- active - coloured"): the bubble filled with the accent, a bright ring, its mark and words in
+  -- the ground colour
+  local active = playing and true or false
   b.active = active
   if active then
     S.tint(b.fill, S.C.accent, 0.9)
     S.tint(b.ring, S.C.bright, 1)
   else
-    S.tint(b.fill, color, item.kind == "act" and 1 or (hasLine and 0.3 or 0.14))
+    S.tint(b.fill, color, hasLine and 0.3 or 0.14)
     S.tint(b.ring, color, 1)
   end
   b.ring:SetDesaturated(item.heard and not active and true or false)
-  local dim = (item.heard or item.disabled) and not active
-  local silent = not hasLine and (item.kind == "quest" or item.kind == "zone" or item.kind == "area")
+  local dim = item.heard and not active
+  local silent = not hasLine and (item.kind == "zone" or item.kind == "area")
   b:SetAlpha(dim and 0.5 or (silent and 0.6 or 1))
-  S.ink(b.label, active and S.C.bg or (item.kind == "act" and S.C.bright or S.C.text))
+  S.ink(b.label, active and S.C.bg or S.C.text)
   if hasLine and not item.heard then
     b.mark:SetTexture(B.UI.GLYPH_PATHS.voice)
     -- Spoken's line in full colour, the game's voice (text to speech) dimmer
@@ -723,37 +472,6 @@ end
 
 -- Puts a bubble at its slot: at once when it is new to the orbit, gliding from where it stands
 -- when it moves (Orbit.OnUpdate advances the glide with an ease out).
--- A conversation's words sit outside their bubble, away from the hub (
--- "the dialog options are overlapping"): left of a bubble on the left, right of one on the right,
--- above or below at the top and bottom, wrapped at LABEL_WIDTH. Every other label stays centred.
-local LABEL_WIDTH = 240
-local function anchorLabel(b, x, y, outward)
-  local label = b.label
-  label:ClearAllPoints()
-  if not outward then
-    label:SetWidth(0)
-    label:SetWordWrap(false)
-    label:SetPoint("CENTER")
-    label:SetJustifyH("CENTER")
-    return
-  end
-  label:SetWidth(LABEL_WIDTH)
-  label:SetWordWrap(true)
-  if x < -30 then
-    label:SetPoint("RIGHT", b, "LEFT", -4, 0)
-    label:SetJustifyH("RIGHT")
-  elseif x > 30 then
-    label:SetPoint("LEFT", b, "RIGHT", 4, 0)
-    label:SetJustifyH("LEFT")
-  elseif y >= 0 then
-    label:SetPoint("BOTTOM", b, "TOP", 0, 2)
-    label:SetJustifyH("CENTER")
-  else
-    label:SetPoint("TOP", b, "BOTTOM", 0, -2)
-    label:SetJustifyH("CENTER")
-  end
-end
-
 local function place(b, x, y)
   if b.cx ~= nil and b:IsShown() and math.abs(b.cx - x) + math.abs(b.cy - y) > 0.5 then
     b.fx, b.fy, b.tx, b.ty, b.glide = b.cx, b.cy, x, y, 0
@@ -793,45 +511,21 @@ local function bubble(item, x, y, r, playing)
   b.glyphSize = nil
   b.label:Hide()
   b.badge:Hide()
-  local wantsFace = (item.kind == "npc" or item.kind == "object") and item.creature and faceCount < MAX_FACES
-  if b.face and (not wantsFace or b.face.shownCreature ~= item.creature) then
-    b.face:Hide()
-  end
-  local g = item.kind == "quest" and STATUS_GLYPH[item.status] or GLYPH[item.kind]
+  local g = GLYPH[item.kind]
   if item.kind == "boss" then
     g = B.UI.MobKind()
   end
-  if wantsFace then
-    face(b, item.creature)
-  elseif item.kind == "npc" or item.kind == "object" then
-    local icon = item.ref and B:Entity(item.ref):Icon() or nil
-    b.glyph:SetTexture(icon or B.UI.IconTexture(item.index and "item" or "service"))
-    S.untint(b.glyph) -- a pooled bubble kept the tint of what it showed before (black symbols)
-    b.glyphSize = size * 0.7
-    b.glyph:Show()
-  elseif (item.kind == "act" or item.kind == "say") and item.glyph then
-    -- an answer as a symbol;
-    -- its words are the tooltip's
-    b.glyph:SetTexture(B.UI.GLYPH_PATHS[item.glyph])
-    S.tint(b.glyph, item.kind == "act" and S.C.bg or S.C.text)
-    b.glyphSize = size * 0.6
-    b.glyph:Show()
-  elseif item.kind == "act" or item.kind == "say" or item.kind == "plus" then
+  if item.kind == "plus" then
     b.label:SetText(item.label or item.title) -- its ink is paint's (the active one reads in bg)
-    anchorLabel(b, x, y, state.talk ~= nil and item.kind == "say")
     b.label:Show()
   elseif g then
     b.glyph:SetTexture(B.UI.IconTexture(g))
-    S.untint(b.glyph) -- the tile's own colours, never a tint left from an answer
+    S.untint(b.glyph) -- the tile's own colours, never a tint left from before
     b.glyphSize = size * 0.75
     b.glyph:Show()
   end
-  b.glyph:SetDesaturated(item.kind == "quest" and GREY_STATUS[item.status] or false)
   if item.more and item.more > 0 then
     b.badge:SetText("+" .. item.more)
-    b.badge:Show()
-  elseif item.quests and not state.wide then
-    b.badge:SetText(tostring(#item.quests))
     b.badge:Show()
   end
   Orbit.Lit(b) -- the size, and the hover kept through a render under the pointer
@@ -968,13 +662,6 @@ local function build()
     local c = S.C.accent
     progress:SetSwipeColor(c[1], c[2], c[3], 0.45)
   end
-  hub.face = CreateFrame("Frame", nil, hub)
-  hub.face:SetPoint("CENTER")
-  hub.face:SetSize(Voice.RADII.hub * 2 - 6, Voice.RADII.hub * 2 - 6)
-  hub.face:SetAlpha(0.6)
-  hub.face:EnableMouse(false) -- the creature is a picture: the hub drags, the buttons click
-  hub.face:SetFrameLevel(hub:GetFrameLevel() + 1)
-  hub.face:Hide()
   hub.play = iconButton("play", 30, function()
     if Voice.Now() then
       Voice.TogglePause()
@@ -1010,10 +697,6 @@ local function build()
   end, L["Mark heard"])
   hub.heard:SetPoint("CENTER", hub, "CENTER", -d, -dy)
   hub.open = iconButton("open", 16, function()
-    if state.talk then
-      ns.Talk.ShowGameWindow()
-      return
-    end
     local now = Voice.Now()
     local ref = now and now.clip and now.clip.ref
     if ref and B:GetAction("browser.open") then
@@ -1136,7 +819,7 @@ function Orbit.Hover(entering)
     end
   else
     state.hovering = math.max(0, state.hovering - 1)
-    if state.hovering == 0 and not state.talk then
+    if state.hovering == 0 then
       state.settle = SETTLE
     end
   end
@@ -1216,7 +899,7 @@ end
 -- Twice a second while shown: a move of MOVED_YARDS or a turn of TURNED lays the cloud out again
 -- and the bubbles glide to their new slots (never while a menu is open: the pointer is there).
 function Orbit.Tick()
-  if state.talk or InCombatLockdown() or menuOpen() then
+  if InCombatLockdown() or menuOpen() then
     return
   end
   local _, wx, wy = B.Coords.Player()
@@ -1269,11 +952,10 @@ function Orbit.RefreshHub()
     local b = hub[name]
     local show = state.wide
     if name == "open" then
-      show = show and (state.talk ~= nil or B:GetAction("browser.open") ~= nil)
+      show = show and B:GetAction("browser.open") ~= nil
     end
     b:SetShown(show)
-    local enabled = on or (name == "open" and state.talk ~= nil)
-    b:SetAlpha(enabled and 1 or 0.35)
+    b:SetAlpha(on and 1 or 0.35)
   end
   local locked = profile().lock == true
   hub.lock:SetShown(state.wide)
@@ -1290,8 +972,6 @@ function Orbit.RefreshHub()
   local text
   if state.note then
     text = state.note
-  elseif state.talk then
-    text = state.talk.npc and state.talk.npc.name or ""
   elseif on then
     text = (now.paused and L["Paused: %s"] or L["Playing: %s"]):format(now.title or "")
   elseif Orbit.RoleplayLine() then
@@ -1305,32 +985,9 @@ function Orbit.RefreshHub()
   hub.name:SetShown(text ~= "")
 end
 
-local function hubFace(creature)
-  local f = hub.face
-  if creature then
-    if not f.model then
-      f.model = CreateFrame("PlayerModel", nil, f)
-      f.model:SetAllPoints(f)
-      -- under the controls and never in the way of the mouse ("the NPC
-      -- 3d is above the play controls - they are not clickable"; the drag by the hub too)
-      f.model:EnableMouse(false)
-      f.model:SetFrameLevel(f:GetFrameLevel())
-    end
-    if f.model.shownCreature ~= creature then
-      f.model:SetCreature(creature)
-      f.model.shownCreature = creature
-    end
-    if not f:IsShown() then
-      f:Show()
-    end
-  elseif f:IsShown() then
-    f:Hide()
-  end
-end
-
 -- What a layout would draw, as one string: a render with the same one is skipped.
 local function signature(layout)
-  local parts = { state.wide and "w" or "c", state.talk and "t" or "" }
+  local parts = { state.wide and "w" or "c" }
   for _, slot in ipairs(layout) do
     local item = slot.item
     parts[#parts + 1] = table.concat({
@@ -1338,26 +995,20 @@ local function signature(layout)
       tostring(item.status),
       item.line and "l" or "-",
       item.heard and "h" or "-",
-      item.chosen and "c" or "-",
-      item.disabled and "d" or "-",
       string.format("%d,%d", slot.x, slot.y),
     }, ":")
   end
   return table.concat(parts, "|")
 end
 
--- Lays out the cloud (or the conversation) from fresh data. `force` draws even when nothing changed.
+-- Lays out the ring from fresh data. `force` draws even when nothing changed.
 function Orbit.Render(force)
   if not (frame and frame:IsShown()) then
     return
   end
-  local places, outer, rest
-  if state.talk then
-    places, outer, rest = ns.Talk.OrbitItems(state.talk)
-  else
-    places, outer = Orbit.Collect()
-    places, outer, rest = Model.Pick(places, outer)
-  end
+  local places, outer = Orbit.Collect()
+  local rest
+  places, outer, rest = Model.Pick(places, outer)
   if rest and #rest > 0 then
     outer[#outer + 1] = {
       kind = "plus",
@@ -1386,11 +1037,6 @@ function Orbit.Render(force)
   end
   Orbit.Items = { places = places, outer = outer, rest = rest }
   local layout = Model.Layout(places, outer)
-  for _, slot in ipairs(layout) do
-    if slot.kind == "quest" and slot.parent then
-      slot.item.giver = slot.parent.title
-    end
-  end
   Orbit.Layout = layout
   local sig = signature(layout)
   if not force and sig == state.signature then
@@ -1399,18 +1045,12 @@ function Orbit.Render(force)
   end
   state.signature = sig
   shown = {}
-  faceCount = 0
   for _, b in pairs(byKey) do
     b.used = false
   end
-  hubFace(state.talk and state.talk.npc and state.talk.npc.creature or nil)
   for _, slot in ipairs(layout) do
     local item = slot.item
-    -- compact: the moons fold into their giver's badge
-    local folded = item.kind == "quest" and not state.wide and not state.talk
-    if not folded then
-      bubble(item, slot.x, slot.y, slot.r, item.line and Voice.Playing(item.line))
-    end
+    bubble(item, slot.x, slot.y, slot.r, item.line and Voice.Playing(item.line))
   end
   for key, b in pairs(byKey) do
     if not b.used then
@@ -1506,23 +1146,6 @@ function Orbit.HideByKey(hidden)
   end
 end
 
--- The conversation takes the orbit over (Talk.lua) and gives it back with nil.
-function Orbit.SetTalk(talk)
-  state.talk = talk
-  state.signature = nil
-  if talk then
-    if not Orbit.IsShown() then
-      Orbit.Show()
-    end
-    Orbit.SetWide(true)
-  else
-    state.settle = pointerOver() and nil or SETTLE
-    if frame and frame:IsShown() then
-      Orbit.Render(true)
-    end
-  end
-end
-
 function Orbit.Schedule()
   local mod = Voice.mod
   if mod and Orbit.IsShown() then
@@ -1537,7 +1160,6 @@ function Orbit.Attach(mod)
     "ZONE_CHANGED_NEW_AREA",
     "ZONE_CHANGED",
     "ZONE_CHANGED_INDOORS",
-    "QUEST_LOG_UPDATE",
   }) do
     mod:RegisterEvent(event, Orbit.Schedule)
   end

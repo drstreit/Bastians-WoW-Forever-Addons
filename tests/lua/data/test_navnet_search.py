@@ -269,3 +269,100 @@ def test_the_safe_route_goes_round_the_danger_for_a_low_level(wow: WowRuntime):
     high, way = legs("{ safe = { level = 30 } }")
     assert abs(high.seconds - 100 / RUN) < 0.01
     assert way == [(2, 3)]
+
+
+def road_net(wow: WowRuntime, tmp_path: Path, road_len: float) -> None:
+    """One cluster: 1 and 2 joined across the meadow (200 yards) and over 3 by road (road_len)."""
+    import json
+
+    half = road_len / 2
+    level = {
+        "version": 1,
+        "client": "forever",
+        "build": "fixture",
+        "continent": 0,
+        "waypoints": [
+            {"id": 1, "x": 100, "y": 300, "z": 0, "kind": "ground", "key": None, "area": 12},
+            {"id": 2, "x": 300, "y": 300, "z": 0, "kind": "ground", "key": None, "area": 12},
+            {"id": 3, "x": 200, "y": 380, "z": 0, "kind": "road", "key": None, "area": 12},
+        ],
+        "ways": [
+            {
+                "a": 1,
+                "b": 2,
+                "len": 200,
+                "road": 0,
+                "swim": 0,
+                "up": 0,
+                "down": 0,
+                "indoor": 0,
+                "oneway": False,
+                "area": 12,
+                "points": [],
+            },
+            {
+                "a": 1,
+                "b": 3,
+                "len": half,
+                "road": half,
+                "swim": 0,
+                "up": 0,
+                "down": 0,
+                "indoor": 0,
+                "oneway": False,
+                "area": 12,
+                "points": [],
+            },
+            {
+                "a": 3,
+                "b": 2,
+                "len": half,
+                "road": half,
+                "swim": 0,
+                "up": 0,
+                "down": 0,
+                "indoor": 0,
+                "oneway": False,
+                "area": 12,
+                "points": [],
+            },
+        ],
+    }
+    path = tmp_path / "0.json"
+    path.write_text(json.dumps(level), encoding="utf-8")
+    local = read_local(path)
+    apply_danger(local, {"hostile": [], "guards": []})
+    record = graph_record(build_network(local))
+    pack = {
+        "version": "test",
+        "build": "fixture",
+        "client": "forever",
+        "schema": {},
+        "graph": {0: record},
+        "names": {},
+        "index": {},
+    }
+    wow.start("Bastians_Core", "Bastians_Data")
+    wow.execute(emit_pack("nav", pack, comment="test"))
+    wow.execute(
+        "Bastians.Deliver(); Net = Bastians.Data.Net; N = Net.New(Bastians.Data.packs.nav.graph[0])"
+    )
+
+
+def test_a_route_keeps_to_a_road_up_to_a_third_longer(wow: WowRuntime, tmp_path: Path):
+    """Owner, Forever 26./27.11.2026, a route across Elwynn's meadows beside the road: "I was
+    wondering why it does not take the road" and "road should get some weights advantage". A yard
+    of road costs Net.ROAD_WEIGHT (0.75) of a yard across country; the times stay real seconds."""
+    road_net(wow, tmp_path, 256)  # 1.28 times the meadow's 200 yards
+    assert wow.eval("Net.ROAD_WEIGHT") == 0.75
+    route = wow.eval("Net.Route(N, { x = 100, y = 300 }, { x = 300, y = 300 })")
+    assert len(route.legs) == 2  # over 3, the road
+    assert abs(route.seconds - 256 / RUN) < 1e-6  # the road's real time, not its cost
+    # the A* speed counts a road's yards: the ground speed over the weight
+    assert abs(wow.eval("Net.Fastest(nil, 7)") - 7 / 0.75) < 1e-9
+
+
+def test_a_road_much_longer_than_the_line_across_is_left(wow: WowRuntime, tmp_path: Path):
+    road_net(wow, tmp_path, 280)  # 1.4 times: 280 * 0.75 = 210 > 200
+    route = wow.eval("Net.Route(N, { x = 100, y = 300 }, { x = 300, y = 300 })")
+    assert len(route.legs) == 1 and abs(route.seconds - 200 / RUN) < 1e-6

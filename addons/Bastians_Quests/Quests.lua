@@ -246,6 +246,12 @@ local mod = B:NewModule("Quests", {
       scheduleRefresh(mod)
     end)
     self:RegisterEvent("QUEST_REMOVED", scheduleRefresh)
+    -- the client's quests to take arrived (Compat.GetAvailableQuests asked for them): the layer again
+    self:RegisterEvent("QUESTLINE_UPDATE", function(mod)
+      mod:Coalesce("questlines", 0.5, function()
+        mod:Fire("BASTIANS_LAYER_CHANGED", "quests.available")
+      end)
+    end)
     self:RegisterEvent("PLAYER_ENTERING_WORLD", function(mod) -- retail delivers the completed list late
       settledAt = GetTime() + SETTLE -- no step place is recorded until the log has settled
       ns.Journey.OnEnteringWorld()
@@ -319,3 +325,31 @@ mod.Recommend = ns.Recommend -- scoring and the next-area planner (Recommend.lua
 mod.Window = ns.Window -- the window (Window.lua)
 mod.Sheet = ns.Sheet -- the quest sheet (Sheet.lua)
 mod.Rewards = ns.Rewards -- the client's answers on rewards (Rewards.lua)
+
+-- the quest window
+mod.Talk, mod.TalkWindow, mod.Follow, mod.TalkVoice = ns.Talk, ns.TalkWindow, B.Follow, ns.TalkVoice
+
+-- The quest window (ADR 0091; quests.md "The quest window"): a part of its own, off until the
+-- player switches it on. The pause key held when a talk begins keeps the game's window.
+B:NewModule("Quests.Talk", {
+  title = L["The quest window"],
+  defaults = { profile = { enabled = false, pauseKey = "shift", window = {} } },
+  options = {
+    {
+      type = "note",
+      text = L["Talking to someone with a quest shows this window in place of the game's: the speaker, the quest on paper, and buttons that press the game's own."], -- luacheck: ignore 631 (a locale key stays one literal)
+    },
+    {
+      type = "select",
+      key = "pauseKey",
+      label = L["Hold to keep the game's window this talk"],
+      values = { shift = L["Shift"], ctrl = L["Ctrl"], alt = L["Alt"] },
+    },
+  },
+  OnEnable = function(self)
+    ns.TalkWindow.Attach(self)
+  end,
+  OnDisable = function()
+    ns.TalkWindow.Detach()
+  end,
+})

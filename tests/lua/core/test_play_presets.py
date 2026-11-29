@@ -42,8 +42,7 @@ def test_the_wanderer_keeps_the_world_and_turns_the_desk_off(wow: WowRuntime):
     assert wow.eval(f"{SETTINGS}.ApplyPlay('wanderer')") is True
     assert enabled(wow, "Map") and enabled(wow, "Voice")
     assert not enabled(wow, "Quests") and not enabled(wow, "Browser")
-    # the conversation without windows is on, the suite's pins leave the minimap
-    assert enabled(wow, "Voice.Talk")
+    # the suite's pins leave the minimap
     assert wow.eval("Bastians:GetModule('Map').db.profile.minimapPins") is False
     # the minimap buttons: the world's apps keep theirs, the desk's lose them
     assert wow.eval("Bastians.UI.Launcher.AppSettings('Map').hide") is None
@@ -65,7 +64,7 @@ def test_the_scholar_turns_everything_on_and_the_switches_say_custom_after_a_han
     wow.execute(f"{SETTINGS}.ApplyPlay('wanderer')")
     wow.execute(f"{SETTINGS}.ApplyPlay('scholar')")
     assert enabled(wow, "Quests") and enabled(wow, "Browser") and enabled(wow, "Map")
-    assert enabled(wow, "Voice") and not enabled(wow, "Voice.Talk")
+    assert enabled(wow, "Voice")
     assert wow.eval("Bastians:GetModule('Map').db.profile.minimapPins") is True
     assert wow.eval("Bastians.UI.Launcher.AppSettings('Quests').hide") is None
     p = wow.eval("Bastians:GetModule('Core').db.profile")

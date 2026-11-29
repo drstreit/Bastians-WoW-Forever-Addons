@@ -1,6 +1,7 @@
 # Folio: the one look's default theme: Bastian's Book's
 # dark table (book-look.md section 3) as the suite's ground, its gold as the accent. Colours that
-# carry a meaning (quest status, difficulty, channels, money, the kind tiles) stay as in teal.
+# carry a meaning (quest status, difficulty, money, the kind tiles) stay as in teal; the chat's
+# channels are the chat board's (ADR 0094, 27.11.2026), each still a token of its own (ADR 0084).
 # Colours #RRGGBB or #RRGGBBAA; compiled by `python -m bastians_build themes` (ST3, ADR 0017).
 id = "folio"
 name = "Folio"
@@ -185,23 +186,33 @@ roleHeal = "#6fe39a"
 roleDps = "#ff8a80"
 offerSell = "#9fe870"     # an offer's kind as a word: WTS
 offerBuy = "#ffc46b"      # WTB
-# the channels' colours (plan-chat-v3.md V25; the artifact's on a dark ground, twins on a light one)
-chanWhisper = "#ff80ff" # whispers (the artifact's --c-whisper)
+# the channels' colours (plan-chat-v3.md V25): in Folio the chat board's (ADR 0094 §12, kit.css,
+# 27.11.2026) where it draws them; raid, warning, officer, Battle.net, reputation the game's
+chanWhisper = "#e59ad8" # whispers (the artifact's --c-whisper)
 chanBnet = "#00faf6"    # Battle.net whispers
-chanParty = "#aaaaff"   # the party and instance chat
+chanParty = "#8fb4e8"   # the party and instance chat
 chanRaid = "#ff7f00"    # the raid
 chanWarning = "#ff4800" # raid warnings
-chanGuild = "#40ff40"   # the guild
+chanGuild = "#7fbf6a"   # the guild
 chanOfficer = "#40c040" # the officers
-chanSay = "#ffffff"     # say
-chanYell = "#ff4040"    # yell
-chanEmote = "#ff8040"   # emotes
-chanChannel = "#ffc0c0" # Trade, General, LFG and other channels
-chanLoot = "#2fd466"    # loot and money
-chanXp = "#a99cff"      # experience
+chanSay = "#eadfca"     # say
+chanYell = "#e57a6a"    # yell
+chanEmote = "#f0a070"   # emotes
+chanChannel = "#e3b98f" # Trade, General, LFG and other channels
+chanLoot = "#a6d27a"    # loot and money
+chanXp = "#b9a0ea"      # experience
 chanRep = "#8fb3ff"     # reputation
-chanSystem = "#ffff00"  # system lines, achievements
-chanNpc = "#fffb9f"     # NPCs speaking
+chanSystem = "#e8d25a"  # system lines, achievements
+chanNpc = "#f2e6a0"     # NPCs speaking
+chanGm = "#6cc4f5"     # a Game Master (ADR 0094): the ring and the tag
+ruleAmber = "#e0955f"    # a word rule's colour (ADR 0094): its marks in a line
+ruleRed = "#e0706a"
+ruleSlate = "#9fb2bd"
+ruleViolet = "#b79bd6"
+ruleMoss = "#9fb36a"
+ruleGold = "#e2b34f"     # the player's name, the built-in rule
+chatNew = "#e8968a"      # "9 new" over the first unread line (ADR 0094)
+chatNewRule = "#b2463c"  # its rules left and right
 
 # the kind tiles' eight groups (ADR 0046): value, hostile, place, nature, people, special, goods, other
 tileGold = "#a67c1e"

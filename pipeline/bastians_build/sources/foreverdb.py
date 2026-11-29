@@ -247,11 +247,14 @@ class QuestRow:
     side: str | None = None
 
 
-_REF_KINDS = {"n": "npc", "o": "object"}
+# "i": a quest an item starts (ForeverDB 0.77.3, 28.11.2026: Sharptalon's Claw, "i16305"; the
+# unknown letter held every source update from that day)
+_REF_KINDS = {"n": "npc", "o": "object", "i": "item"}
 
 
 def parse_entity_refs(s: str) -> tuple[str, ...]:
-    """``"n823"`` / ``"o1234,n5"`` -> ``("npc:823",)`` / ``("object:1234", "npc:5")``."""
+    """``"n823"`` / ``"o1234,n5"`` / ``"i16305"`` -> ``("npc:823",)`` / ``("object:1234",
+    "npc:5")`` / ``("item:16305",)``."""
     out = []
     for part in s.split(","):
         part = part.strip()

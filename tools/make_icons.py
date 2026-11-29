@@ -52,6 +52,7 @@ GLYPH_ICONS = {
     "Bastians_Helpers": "app_helpers",
     "Bastians_Voice": "orbit",  # Bastian's Orbiter
     "Bastians_Chat": "app_chat",
+    "Bastians_Chat_History": "app_chat",  # the chat's history wears its mark (ADR 0094)
     "Bastians_Gestures": "app_gestures",
     "Bastians_Courtesy": "app_courtesy",
     "Bastians_Campfire": "app_campfire",

@@ -61,6 +61,18 @@ Words.enUS = {
   lfg = { "lfg", "looking for group", "lf group" },
   lfm = { "lfm", "looking for more" },
   lf = { "lf", "looking for", "need", "needs" }, -- only with a role or a dungeon
+  -- a group post in looser words ("suche gruppe", "need a group",
+  -- "maybe add some unsharp regex to this per language"): words in order, each a choice
+  -- ("a|b", "stem*"), at most `gap` other words between two (2); `place`: a dungeon or a role
+  -- stands in the line too (Words.Fuzzy)
+  groups = {
+    { "lf|lfg|looking|search*|seeking", "group*|grp|grps|party|pt", kind = "lfg" },
+    { "need|needs|want|wanna", "group*|grp|party", kind = "lfg" },
+    { "any|anyone|anybody|any1", "group*|grp|grps", kind = "lfg" },
+    { "can|could|may", "i|we", "join|come|tag", gap = 1, kind = "lfg" },
+    { "anyone|anybody|any1|who", "doing|running|going|up|wanna|want", kind = "lfm", place = true },
+    { "group*|grp", "forming|starting|for|going", gap = 1, kind = "lfm", place = true },
+  },
   roles = {
     tank = { "tank", "tanks", "prot" },
     heal = { "heal", "heals", "healer", "healers", "healz" },
@@ -136,11 +148,14 @@ Words.enUS = {
   },
   -- the game's public channels by their name without the zone ("Trade - City" is "trade")
   channels = {
-    trade = { "trade" },
+    -- Forever's "Trade - German 46", "Trade (Local) - Stormwind City", "Trade (Services) - German
+    -- 46" (seen in the owner's saved lines, 21.11.2026; the client's list names them Trade,
+    -- TradeLocal, Services)
+    trade = { "trade", "tradelocal", "trade(local)" },
     lfg = { "lookingforgroup" },
     general = { "general" },
     defense = { "localdefense" },
-    services = { "services" },
+    services = { "services", "trade(services)" },
   },
 }
 
@@ -185,6 +200,19 @@ Words.deDE = {
   lfg = { "suche gruppe", "suche grp", "sucht gruppe", "suche eine gruppe" },
   lfm = { "suchen noch", "brauchen noch" },
   lf = { "suche*", "brauche*", "noch ein*" },
+  -- a group post in looser words ("suche gruppe", "need a group",
+  -- "maybe add some unsharp regex to this per language"): words in order, each a choice
+  -- ("a|b", "stem*"), at most `gap` other words between two (2); `place`: a dungeon or a role
+  -- stands in the line too (Words.Fuzzy)
+  groups = {
+    { "such*", "gruppe*|grp|grps|grupp*|leute|mitspieler*|mitstreiter*|begleit*", kind = "lfg" },
+    { "brauch*", "gruppe*|grp|grupp*|leute", kind = "lfg" },
+    { "gruppe*|grp", "gesucht|sucht|frei|offen|startet", gap = 1, kind = "lfm" },
+    { "nimmt", "mich", kind = "lfg" },
+    { "kann|darf", "ich|man", "mit|mitkommen|mitmachen|joinen|rein", gap = 1, kind = "lfg" },
+    { "jemand|wer|leute|einer", "lust|bock|mit|dabei|mitkommen", gap = 3, kind = "lfm", place = true },
+    { "noch", "platz|plätze|frei|jemand|wer", gap = 1, kind = "lfm", place = true },
+  },
   roles = {
     tank = { "tank", "tanks" },
     heal = { "heiler", "heal*" },
@@ -254,6 +282,15 @@ Words.frFR = {
   lfg = { "cherche groupe", "recherche groupe", "cherche un groupe", "cherche grp" },
   lfm = { "recherchons", "cherchons", "il nous manque" },
   lf = { "cherche*", "recherche*", "besoin*", "manque*" },
+  -- a group post in looser words ("suche gruppe", "need a group",
+  -- "maybe add some unsharp regex to this per language"): words in order, each a choice
+  -- ("a|b", "stem*"), at most `gap` other words between two (2); `place`: a dungeon or a role
+  -- stands in the line too (Words.Fuzzy)
+  groups = {
+    { "cherch*|recherch*", "groupe*|grp|gens|joueurs|monde", kind = "lfg" },
+    { "besoin", "groupe*|grp", kind = "lfg" },
+    { "qui|quelqu*", "chaud|motiv*|vient|dispo|partant*", gap = 2, kind = "lfm", place = true },
+  },
   roles = {
     tank = { "tank", "tanks" },
     heal = { "heal*", "soigneur*", "soin*" },
@@ -317,6 +354,15 @@ Words.esES = {
   lfg = { "busco grupo", "buscando grupo", "busco grp" },
   lfm = { "buscamos", "nos falta*" },
   lf = { "busco*", "necesito*", "necesitamos", "falta*" },
+  -- a group post in looser words ("suche gruppe", "need a group",
+  -- "maybe add some unsharp regex to this per language"): words in order, each a choice
+  -- ("a|b", "stem*"), at most `gap` other words between two (2); `place`: a dungeon or a role
+  -- stands in the line too (Words.Fuzzy)
+  groups = {
+    { "busc*", "grupo*|grp|gente|party", kind = "lfg" },
+    { "necesit*", "grupo*|grp|gente", kind = "lfg" },
+    { "alguien|quien|quién", "para|va|viene|quiere", kind = "lfm", place = true },
+  },
   roles = {
     tank = { "tanque", "tank" },
     heal = { "sanador*", "curandero*", "heal*", "healer" },
@@ -378,6 +424,15 @@ Words.ptBR = {
   lfg = { "procuro grupo", "procurando grupo" },
   lfm = { "procuramos", "falta*" },
   lf = { "procuro*", "preciso*", "precisamos", "falta*" },
+  -- a group post in looser words ("suche gruppe", "need a group",
+  -- "maybe add some unsharp regex to this per language"): words in order, each a choice
+  -- ("a|b", "stem*"), at most `gap` other words between two (2); `place`: a dungeon or a role
+  -- stands in the line too (Words.Fuzzy)
+  groups = {
+    { "procur*|busc*", "grupo*|grp|galera|pt|party", kind = "lfg" },
+    { "precis*", "grupo*|grp|galera", kind = "lfg" },
+    { "alguém|alguem|quem", "para|pra|vai|bora|quer", kind = "lfm", place = true },
+  },
   roles = {
     tank = { "tanque", "tank" },
     heal = { "curador*", "healer", "heal*" },
@@ -444,6 +499,24 @@ Words.ruRU = {
     "Нужна",
     "нужны",
     "Нужны",
+  },
+  -- a group post in looser words ("suche gruppe", "need a group",
+  -- "maybe add some unsharp regex to this per language"): words in order, each a choice
+  -- ("a|b", "stem*"), at most `gap` other words between two (2); `place`: a dungeon or a role
+  -- stands in the line too (Words.Fuzzy)
+  groups = {
+    { "ищ*|Ищ*", "групп*|Групп*|пати|пт|людей|народ*", kind = "lfg" },
+    {
+      "нужн*|Нужн*|нужен|Нужен|нужна|Нужна",
+      "групп*|пати",
+      kind = "lfg",
+    },
+    {
+      "кто|Кто",
+      "идет|идёт|пойдет|пойдёт|го|хочет",
+      kind = "lfm",
+      place = true,
+    },
   },
   roles = {
     tank = { "танк*", "Танк*" },
@@ -798,6 +871,79 @@ function Words.Find(plain, word, loose)
   end
 end
 
+-- The words of a line for the fuzzy rules: runs of letters and digits (a UTF-8 letter's bytes
+-- count as letters), as typed but for the ASCII capitals the game's Lua lowered.
+local function tokens(plain)
+  local out = {}
+  for word in plain:gmatch("[%w\128-\255]+") do
+    out[#out + 1] = word
+  end
+  return out
+end
+
+-- The choices of a rule's slot ("a|b|stem*"), parsed once.
+local slotCache = {}
+local function choices(slot)
+  local c = slotCache[slot]
+  if not c then
+    c = {}
+    for alt in slot:gmatch("[^|]+") do
+      local stem = alt:match("^(.-)%*$")
+      c[#c + 1] = stem and { word = stem, prefix = true } or { word = alt }
+    end
+    slotCache[slot] = c
+  end
+  return c
+end
+
+local function takes(slot, word)
+  for _, alt in ipairs(choices(slot)) do
+    if alt.prefix then
+      if word:sub(1, #alt.word) == alt.word then
+        return true
+      end
+    elseif word == alt.word then
+      return true
+    end
+  end
+  return false
+end
+
+-- Do the rule's slots stand in `words` in order from slot `k` on, the first at `i` or later (the
+-- first slot anywhere, the next at most `gap` words after the one before)?
+local function from(words, rule, k, i, last)
+  if k > #rule then
+    return true
+  end
+  local gap = rule.gap or Words.GAP
+  local to = k == 1 and #words or math.min(#words, last + 1 + gap)
+  for j = i, to do
+    if takes(rule[k], words[j]) and from(words, rule, k + 1, j + 1, j) then
+      return true
+    end
+  end
+  return false
+end
+
+Words.GAP = 2 -- other words a fuzzy rule allows between two of its words
+-- the languages with fuzzy group rules (those written with spaces between words)
+Words.GROUP_LANGUAGES = { "enUS", "deDE", "frFR", "esES", "ptBR", "ruRU" }
+
+-- The first fuzzy rule of `rules` that `plain` meets (a rule with `place` only when `hasPlace`: a
+-- dungeon or a role stands in the line), or nil. Not for the languages written without spaces.
+function Words.Fuzzy(plain, rules, hasPlace)
+  if type(plain) ~= "string" or type(rules) ~= "table" or #rules == 0 then
+    return nil
+  end
+  local words = tokens(plain)
+  for _, rule in ipairs(rules) do
+    if (hasPlace or not rule.place) and from(words, rule, 1, 1, 0) then
+      return rule
+    end
+  end
+  return nil
+end
+
 -- The first word of `list` that `plain` holds, with its start and end.
 function Words.Has(plain, list, loose)
   if type(list) ~= "table" then
@@ -847,6 +993,38 @@ function Words.For(locale)
     end
   end
   w.dungeons = own == en and en.dungeons or union(own.dungeons, en.dungeons)
+  -- a group's dungeon and roles in every language written with spaces, after the client's own (a
+  -- German realm on an English client names "Todesminen" and "Heiler", 28.11.2026); a client
+  -- written without spaces matches without word edges and keeps its own and English
+  if not own.loose then
+    for _, other in ipairs(Words.GROUP_LANGUAGES) do
+      local o = Words[other]
+      if o and o ~= own and o ~= en then
+        w.dungeons = union(w.dungeons, o.dungeons)
+        for id, list in pairs(o.roles or {}) do
+          w.roles[id] = union(w.roles[id], list)
+        end
+      end
+    end
+  end
+  -- the fuzzy group rules of every language, the client's own first, then English (Words.Fuzzy):
+  -- a realm's language need not be the client's (the owner plays an English client on a German
+  -- realm, Config.wtf 28.11.2026), and the rules' words are each language's own
+  w.groups = {}
+  local added = {}
+  local function add(rules)
+    for _, rule in ipairs(rules or {}) do
+      if not added[rule] then
+        added[rule] = true
+        w.groups[#w.groups + 1] = rule
+      end
+    end
+  end
+  add(own.groups)
+  add(en.groups)
+  for _, other in ipairs(Words.GROUP_LANGUAGES) do
+    add(Words[other] and Words[other].groups)
+  end
   for unit, list in pairs(w.money) do
     for _, word in ipairs(list) do
       w.units[word] = unit

@@ -52,9 +52,56 @@ B:DeclareMessage("BASTIANS_CHARACTER_FORGOTTEN")
 local Model = {}
 Alts.Model = Model
 
+-- The key of the one recorded character of this name that has a realm; nil for none or several.
+function Model.KeyOfName(characters, name)
+  local found
+  for key, c in pairs(characters) do
+    if c.name == name and type(c.realm) == "string" and c.realm ~= "" then
+      if found then
+        return nil
+      end
+      found = key
+    end
+  end
+  return found
+end
+
+-- A record a session without a realm made ("Name-") goes into the character's own record: the
+-- newer one's fields win, the requests follow it.
+local function mergeRealmless(global)
+  for key, c in pairs(global.characters) do
+    local into = (c.realm == nil or c.realm == "") and Model.KeyOfName(global.characters, c.name)
+    if into and into ~= key then
+      local t = global.characters[into]
+      local newer = (c.seen or 0) >= (t.seen or 0)
+      for k, v in pairs(c) do
+        if k ~= "realm" and (newer or t[k] == nil) then
+          t[k] = v
+        end
+      end
+      global.characters[key] = nil
+      for _, r in ipairs(global.requests) do
+        r.asker = r.asker == key and into or r.asker
+        r.holder = r.holder == key and into or r.holder
+      end
+    end
+  end
+end
+
 function Model.Ensure(global)
   global.characters = type(global.characters) == "table" and global.characters or {}
   global.requests = type(global.requests) == "table" and global.requests or {}
+  mergeRealmless(global)
+  -- the money saved before 28.11.2026 was read at the logout, where the client answers 0: unknown
+  -- until the character logs in again (CLAUDE.md §4.2)
+  if not global.moneyAtLogin then
+    for _, c in pairs(global.characters) do
+      if c.money == 0 then
+        c.money = nil
+      end
+    end
+    global.moneyAtLogin = true
+  end
   return global
 end
 
@@ -150,6 +197,48 @@ function Model.Askable(global, asker, itemID)
   return out
 end
 
+-- The `owned` service's answer (core-contracts section 11; quests.md "Not ready"): the account's
+-- other characters that hold the item, { { key, name, bags, bank, mail, bound, read, canMail } }
+-- by what they hold. A place never recorded counts nil, not 0 (unknown is not zero); `read` is
+-- the newest of the places' readings, nil when none says when; `canMail` whether `me` can mail
+-- with that character. Worn items are not counted: they are not to be had.
+function Model.OwnedOf(global, myKey, itemID)
+  local out = {}
+  local me = global.characters and global.characters[myKey]
+  for key, c in pairs(global.characters or {}) do
+    local e = key ~= myKey and type(c) == "table" and Model.Places(c)[itemID] or nil
+    if e and e.bags + e.bank + e.mail > 0 then
+      local read
+      for _, at in ipairs({ c.bagsAt or false, c.bankAt or false, c.mailAt or false }) do
+        if at and (read == nil or at > read) then
+          read = at
+        end
+      end
+      local function recorded(place)
+        return c[place] ~= nil or c[place .. "At"] ~= nil
+      end
+      out[#out + 1] = {
+        key = key,
+        name = c.name or key,
+        bags = recorded("bags") and e.bags or nil,
+        bank = recorded("bank") and e.bank or nil,
+        mail = recorded("mail") and e.mail or nil,
+        bound = e.bound, -- soulbound in bags and bank: theirs, not to be sent
+        total = e.bags + e.bank + e.mail,
+        read = read,
+        canMail = Model.CanMail(me, c),
+      }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.total ~= b.total then
+      return a.total > b.total
+    end
+    return a.key < b.key
+  end)
+  return out
+end
+
 -- Asks every askable holder for all it can send; an earlier request of the same asker for the
 -- item goes. Returns the new requests.
 function Model.Ask(global, asker, itemID, now)
@@ -223,6 +312,23 @@ function Model.KeyOf(global, name, realm)
   return nil
 end
 
+-- The `account` service's Names (Chat's "your name", chat.md "The Inbox"): the short names of the
+-- account's characters, `name` as UnitName gave it and never the realm, each once, sorted; {} when
+-- none is known. A record without a name adds nothing (unknown is not a name).
+function Model.Names(global)
+  local out, seen = {}, {}
+  local characters = type(global) == "table" and global.characters
+  for _, c in pairs(type(characters) == "table" and characters or {}) do
+    local name = type(c) == "table" and type(c.name) == "string" and string.match(c.name, "^([^%-]+)")
+    if name and not seen[name] then
+      seen[name] = true
+      out[#out + 1] = name
+    end
+  end
+  table.sort(out)
+  return out
+end
+
 -- Forgets a character and every request it made or received. -> whether there was one.
 function Model.Forget(global, key)
   if not global.characters[key] then
@@ -277,8 +383,22 @@ local function global()
   return mod.db.global
 end
 
+-- The realm the client names, nil for its empty answer (forever-api.md: `GetRealmName()` may
+-- answer "" for whole sessions; on 28.11.2026 seven characters stood twice in the Browser).
+function Alts.Realm()
+  local realm = GetRealmName()
+  return (type(realm) == "string" and realm ~= "") and realm or nil
+end
+
+-- This character's key. Without a realm it is the one recorded character of this name that has
+-- one, so such a session reaches the record it always had; two of them: no guess (Helpers.Key).
 function Alts.Key()
-  return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
+  local name = UnitName("player") or "?"
+  local realm = Alts.Realm()
+  if realm then
+    return name .. "-" .. realm
+  end
+  return Model.KeyOfName(global().characters, name) or (name .. "-")
 end
 
 local function now()
@@ -301,13 +421,18 @@ local function changed()
   B:Fire("BASTIANS_ALTS_CHANGED")
 end
 
-function Alts.RecordFacts()
+-- `logout`: the client is leaving and answers 0 for the money (Forever 28.11.2026: every
+-- character's saved money was 0, Syndicator's of the same characters, read without the logout,
+-- were not), so the money the session last read stays.
+function Alts.RecordFacts(logout)
   local c = Alts.Me()
   local facts = B.Compat.GetPlayerFacts()
-  c.name, c.realm = (UnitName("player")), GetRealmName()
+  c.name, c.realm = (UnitName("player")), Alts.Realm() or c.realm
   c.full = B.Compat.FullName("player") -- what a mail needs (Forever: with the surname)
   c.class, c.race, c.faction, c.level = facts.class, facts.race, facts.faction, facts.level
-  c.money = B.Compat.GetMoney()
+  if not logout then
+    c.money = B.Compat.GetMoney()
+  end
   c.zone = B.Coords.PlayerMap() or c.zone
   c.seen = now()
 end
@@ -986,10 +1111,21 @@ local function register(self)
       return OWNED_ORDER[key] or 9
     end,
   })
-  -- the account service (#14): the gold of the account's characters as last seen
+  -- the owned service (core-contracts section 11; quests.md "Not ready"): which of the account's
+  -- other characters hold an item, in bags, bank and mail, as last read
+  B:ProvideService(self, "owned", {
+    Of = function(_, itemID)
+      return type(itemID) == "number" and Model.OwnedOf(global(), Alts.Key(), itemID) or {}
+    end,
+  }, { priority = 100 })
+  -- the account service (#14): the gold of the account's characters as last seen; their short
+  -- names for Chat's "your name" (ADR 0094, plan-chat-reboot.md CR1)
   B:ProvideService(self, "account", {
     Money = function()
       return ns.Feed.Total()
+    end,
+    Names = function()
+      return Model.Names(global())
     end,
   }, { priority = 100 })
   -- the knowledge service (core-contracts section 11): who knows a spell or recipe
@@ -1203,7 +1339,7 @@ mod = B:NewModule("Alts", {
     end
     -- the facts only: nothing shows any more, and Core may have pruned the empty lists already
     self:RegisterEvent("PLAYER_LOGOUT", function()
-      Alts.RecordFacts()
+      Alts.RecordFacts(true)
     end)
     self:RegisterEvent("BANKFRAME_OPENED", function()
       Alts.bankOpen = true

@@ -51,6 +51,8 @@ Compat.CONTRACT = {
   GetSendMailItems = "-> { [itemID] = count } attached to the mail being written",
   NewGameWindow = "parent -> the game's PortraitFrameTemplate frame (Bg, CloseButton, SetTitle,"
     .. " SetPortraitToAsset) or nil where the client lacks it",
+  GameWindowFace = "chrome, unit -> bool ; the game window's round portrait shows the unit's face"
+    .. " (SetPortraitToUnit, else SetPortraitTexture); false where neither works",
   GameWindowPortrait = "chrome, shown -> bool ; the game window without (or with) its round"
     .. " portrait: the border's layout, the title strip and the ground moved; false where the"
     .. " frame lacks the calls",
@@ -125,6 +127,8 @@ Compat.CONTRACT = {
     .. " log quest on that map (C_QuestLog.GetNextWaypointForMap), nil without one",
   GetQuestsOnMap = "uiMapID -> array of { questID, x, y } (map fractions), possibly empty ; the"
     .. " client's quest POIs of the map (C_QuestLog.GetQuestsOnMap), empty without the API",
+  GetAvailableQuests = "uiMapID -> array of { questID, x, y, name } (map fractions), possibly empty ; the"
+    .. " quests the client offers on the map (C_QuestLine.GetAvailableQuestLines), asks for them when empty",
   GetNumMerchantItems = "-> number",
   GetMerchantItem = "index -> { index, itemID, link, name, icon, price (copper for `stack` units), stack,"
     .. " numAvailable (-1 = unlimited), isPurchasable, isUsable, hasExtendedCost, currencyID, spellID }"
@@ -235,8 +239,8 @@ Compat.CONTRACT = {
   QuestProgress = "-> completable (bool), cost (copper the hand-in takes, 0 without) of the open"
     .. " quest frame",
   QuestContinue = "-> bool (asked) ; the progress step's Continue (CompleteQuest)",
-  QuestChoices = "-> array of { index, itemID, count } of the reward choices of the open quest frame,"
-    .. " possibly empty",
+  QuestChoices = "-> array of { index, itemID, count, usable, icon } of the reward choices of the open quest"
+    .. " frame, possibly empty ; usable false where the game marks the item red, nil when it does not say",
   QuestTakeReward = "index or nil -> bool (asked) ; finishes the quest with that reward choice",
   GetQuestLogRewards = "questID -> { money, xp, items, choices } or nil (not in the log, or the client"
     .. " says nothing) ; copper, experience, { { itemID, count } } ; the log's selection is restored",
@@ -258,9 +262,27 @@ Compat.CONTRACT = {
   QuestID = "-> the questID the quest frame shows (GetQuestID), or nil",
   QuestDecline = "-> bool (asked) ; declines the offered quest (DeclineQuest)",
   NpcClose = "-> bool (asked) ; closes the gossip and the quest frame (C_GossipInfo.CloseGossip, CloseQuest)",
+  NpcWindowOpen = "-> bool ; the game's GossipFrame or QuestFrame is shown (also while NpcFramesHidden)",
   NpcFramesHidden = "hidden -> bool (changed) ; the game's GossipFrame and QuestFrame kept invisible and"
     .. " without mouse while a conversation is shown elsewhere (alpha 0, not re-parented, never in combat"
     .. " the first time), or given back",
+  TalkPage = "-> 'gossip', 'greeting', 'offer', 'progress', 'reward', 'unknown' or nil ; the page the game's"
+    .. " gossip or quest window shows, read from its frames (QuestFrame and its four panels, GossipFrame)",
+  TalkFrame = "-> the game's QuestFrame or GossipFrame that shows, or nil ; to stand beside it",
+  TalkButton = "key -> visible, enabled or nil ; one of the quest window's named buttons (accept, decline,"
+    .. " continue, complete, goodbye, greetbye)",
+  TalkPress = "key -> bool (pressed) ; clicks that button when it is visible and enabled",
+  TalkChoose = "index -> bool ; the reward choice the game will give (its reward button and"
+    .. " QuestInfoFrame.itemChoice)",
+  TalkWatch = "fn -> bool ; calls fn when a window or panel shows or hides or a button is enabled"
+    .. " or disabled",
+  TalkVeil = "on -> bool (as asked now) ; the game's two windows at alpha 0 and deaf to the mouse, the quest"
+    .. " window's named buttons too, or back; never changed in combat",
+  TalkVeiled = "-> bool ; whether TalkVeil holds the game's windows invisible",
+  TalkRequired = "-> { { index, itemID, name, need } } ; what a progress page asks for"
+    .. " (GetQuestItemInfo required)",
+  TalkGreeting = "-> text or nil ; what the NPC says on a gossip or greeting list",
+  QuestLogMax = "-> how many quests the log takes, or nil when the client does not say",
   InstanceMap = "-> instance map (Map.db2 id), name ; nil outside a dungeon or raid (GetInstanceInfo)",
   SavedInstances = "-> { { name, instance (Map.db2 id), reset (seconds), locked, raid } } or nil ;"
     .. " the raid info (GetNumSavedInstances, GetSavedInstanceInfo), nil when the client lacks it",

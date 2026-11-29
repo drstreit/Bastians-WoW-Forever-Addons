@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from bastians_build.canon import Sources, merge_fdb_api
+from bastians_build.build import render_raid_status
+from bastians_build.canon import Sources, merge_fdb_api, merge_fdb_raid_status
 from bastians_build.model import World
 from bastians_build.sources import foreverdb_api as api
 
@@ -65,7 +66,11 @@ def test_the_folder_is_read_and_a_missing_file_is_a_note(tmp_path: Path):
     (tmp_path / "meta.json").write_text('{"build": "1.60.1.70862"}', encoding="utf-8")
     rows = api.read_api(tmp_path)
     assert len(rows.quest_places) == 3 and rows.vendors == [] and rows.build == "1.60.1.70862"
-    assert rows.notes == [f"ForeverDB API: no vendors.json in {tmp_path}"]
+    assert rows.notes == [
+        f"ForeverDB API: no {name} in {tmp_path}"
+        for name in ("vendors.json", "dungeons.json", "endgame.json")
+    ]
+    assert rows.raids == [] and rows.announced == []
     (tmp_path / "vendors.json").write_text("{half", encoding="utf-8")
     with pytest.raises(ValueError):
         api.read_api(tmp_path)  # a half-written hand-over is an error, not "no rows"
@@ -127,6 +132,145 @@ def test_the_api_fills_gaps_and_changes_nothing_that_has_a_value():
 
 def test_without_the_api_rows_nothing_changes():
     w = world()
+    w.add("dungeon", 249, {"name": "Onyxia's Lair", "kind": "raid"})
     before = json.dumps(w.records, sort_keys=True)
     merge_fdb_api(w, Sources(client="forever"))
+    merge_fdb_raid_status(w, Sources(client="forever"))
     assert json.dumps(w.records, sort_keys=True) == before and w.notes == []
+    assert w.raid_status == [] and render_raid_status(w) == []
+
+
+# The raid status (data.md "Raid status" RS2): rows as `/dungeons` gave them on 26.11.2026,
+# shortened; the reason's prose carries ForeverDB's watermark (zero-width characters)
+POST = "https://us.forums.blizzard.com/en/wow/t/world-of-warcraft-forever-raid-overview/2387820/1"
+MARK = "⁣​‌⁣"
+
+
+def instance(i: int, name: str, kind: str, announced: bool, status: dict | None) -> dict:
+    return {
+        "id": i,
+        "name": name,
+        "kind": kind,
+        "announced": announced,
+        "raidStatus": status,
+        "status": "classic",  # where ForeverDB's row comes from, not whether it is open
+        "notAnnouncedReason": None if announced else f"Not listed{MARK} by Blizzard.",
+        "url": f"https://foreverdb.net/dungeon/{i}",
+    }
+
+
+DUNGEONS = [
+    instance(249, "Onyxia's Lair", "raid", True,
+             {"status": "announced", "opens": "2026-12-09", "source": POST}),
+    instance(409, "Molten Core", "raid", False,
+             {"status": "unknown", "opens": None, "source": None}),
+    instance(36, "The Deadmines", "dungeon", True, None),
+    instance(3109, "Manor Mistmantle", "dungeon", False, None),
+    instance(531, "Ahn'Qiraj Temple", "raid", True,
+             {"status": "open", "opens": "2026-09-31", "source": POST}),  # no such day
+    instance(533, "Naxxramas", "raid", False,
+             {"status": "soon", "opens": None, "source": POST}),  # a word we do not know
+    instance(309, "Zul'Gurub", "raid", True,
+             {"status": "announced", "opens": "09.12.2026", "source": POST}),
+    instance(469, "Blackwing Lair", "raid", True,
+             {"status": "announced", "opens": None, "source": None}),
+    {"id": True, "name": "not an id"},
+    "not a row",
+]  # fmt: skip
+ENDGAME = {
+    "announcedRaidsNotInClient": [
+        {"name": "Hyjal Summit (20-player)", "status": "announced", "opens": "2026-12-09",
+         "source": POST},
+        {"name": "Barrow Deeps (10-player)", "status": "announced", "opens": "2026-12-09",
+         "source": POST},
+        {"name": "", "opens": "2026-12-09"},
+    ],
+    "raidsChecked": "2026-11-19",
+}  # fmt: skip
+
+
+def test_the_raid_status_follows_the_table():
+    raids, notes = api.parse_dungeons(DUNGEONS)
+    by_id = {r.id: (r.state, r.opens) for r in raids}
+    assert by_id == {
+        36: (None, None),  # a dungeon Blizzard listed: nothing to say
+        249: ("announced", "2026-12-09"),
+        309: (None, None),  # announced, but the date is no date
+        409: ("files", None),
+        469: (None, None),  # announced without a date
+        531: ("open", None),  # open, the date is no day
+        533: (None, None),  # a word we do not know
+        3109: ("files", None),  # a dungeon in the files, not announced
+    }
+    assert notes == [
+        "ForeverDB API: dungeon 531 Ahn'Qiraj Temple: opening date '2026-09-31' is no "
+        "YYYY-MM-DD date",
+        "ForeverDB API: dungeon 533 Naxxramas: raid status 'soon' is a word the build does not "
+        "know",
+        "ForeverDB API: dungeon 309 Zul'Gurub: opening date '09.12.2026' is no YYYY-MM-DD date",
+    ]
+    assert api.parse_dungeons({"data": []}) == ([], [])
+    assert [a.name for a in api.parse_endgame(ENDGAME)] == [
+        "Barrow Deeps (10-player)",
+        "Hyjal Summit (20-player)",
+    ]
+    assert api.parse_endgame(None) == [] and api.parse_endgame({"x": 1}) == []
+
+
+def raid_world() -> World:
+    w = World(client="forever")
+    for i, name, kind in (
+        (249, "Onyxia's Lair", "raid"),
+        (409, "Molten Core", "raid"),
+        (36, "The Deadmines", "dungeon"),
+        (531, "Ahn'Qiraj Temple", "raid"),
+    ):
+        w.add("dungeon", i, {"name": name, "kind": kind, "src": "forever"})
+    return w  # fmt: skip
+
+
+def test_the_records_get_the_status_and_never_the_prose(tmp_path: Path):
+    (tmp_path / "dungeons.json").write_text(json.dumps(DUNGEONS), encoding="utf-8")
+    (tmp_path / "endgame.json").write_text(json.dumps(ENDGAME), encoding="utf-8")
+    rows = api.read_api(tmp_path)
+    s = Sources(client="forever")
+    s.fdb_api = rows
+    w = raid_world()
+    merge_fdb_raid_status(w, s)
+    assert w.get("dungeon", 249)["status"] == {"state": "announced", "opens": "2026-12-09"}
+    assert w.get("dungeon", 409)["status"] == {"state": "files"}
+    assert w.get("dungeon", 531)["status"] == {"state": "open"}
+    assert "status" not in w.get("dungeon", 36)  # the Deadmines: four tiles as before
+    text = json.dumps(w.records, ensure_ascii=False)
+    assert "Not listed" not in text and not any(c in text for c in MARK)
+    assert w.notes == [
+        "ForeverDB API raid status: 8 instances read; 1 open, 1 announced with a date, "
+        "1 in the game files only; 1 without a dungeon record here: 3109"
+    ]
+    # the build report: every raid with its links, the raids the client lacks last
+    report = "\n".join(render_raid_status(w))
+    assert "| Onyxia's Lair | 249 | announced | announced | 2026-12-09 | " + POST in report
+    molten = "| Molten Core | 409 | unknown | files | - | - | https://foreverdb.net/dungeon/409 |"
+    assert molten in report
+    assert "| Naxxramas | 533 | soon | no field |" in report
+    assert "The Deadmines" not in report and "Manor Mistmantle" not in report  # no raids
+    assert report.index("| Zul'Gurub |") < report.index("| Barrow Deeps (10-player) | - |")
+    assert "| Hyjal Summit (20-player) | - | announced | no field | 2026-12-09 |" in report
+    assert "Not listed" not in report and not any(c in report for c in MARK)
+
+
+def test_the_world_pack_lists_the_raids_the_client_lacks(tmp_path: Path):
+    # RS5: `dungeon.announced` = {1: [name, opens], ...} by name; empty without the API's rows
+    from bastians_build.derive import build_index
+
+    (tmp_path / "dungeons.json").write_text(json.dumps(DUNGEONS), encoding="utf-8")
+    (tmp_path / "endgame.json").write_text(json.dumps(ENDGAME), encoding="utf-8")
+    s = Sources(client="forever")
+    s.fdb_api = api.read_api(tmp_path)
+    w = raid_world()
+    merge_fdb_raid_status(w, s)
+    assert build_index(w, "dungeon.announced") == {
+        1: ["Barrow Deeps (10-player)", "2026-12-09"],
+        2: ["Hyjal Summit (20-player)", "2026-12-09"],
+    }
+    assert build_index(raid_world(), "dungeon.announced") == {}

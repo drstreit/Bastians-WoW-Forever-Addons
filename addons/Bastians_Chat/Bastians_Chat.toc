@@ -22,7 +22,7 @@
 ## Category-ruRU: Набор Bastian's
 ## Category-ptBR: Suite do Bastian
 ## Author: Bastian
-## Version: 2.9.0
+## Version: 2.10.0
 ## X-License: GPL-3.0
 ## Dependencies: Bastians_Core
 ## SavedVariables: BastiansChatDB
@@ -45,6 +45,9 @@ Words.lua
 Record.lua
 Intent.lua
 Relevance.lua
+Levels.lua
+History.lua
+Faces.lua
 Store.lua
 Rows.lua
 Find.lua
@@ -65,6 +68,10 @@ Places.lua
 Basics.lua
 Fights.lua
 Decks.lua
+Board.lua
+Finder.lua
+Channels.lua
+Share.lua
 Feed.lua
 Junk.lua
 Chat.lua

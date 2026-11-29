@@ -58,7 +58,7 @@ local function mergedDefaults(mod)
     end
   end
   -- the module switch (core-contracts §2): on unless the module declares `enabled = false` in its
-  -- profile defaults (Voice.Talk, 01.11.2026: a part that starts switched off)
+  -- profile defaults (a part that starts switched off; first the Orbiter's conversation, 01.11.2026)
   if out.profile.enabled == nil then
     out.profile.enabled = true
   end

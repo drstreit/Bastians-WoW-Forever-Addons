@@ -1643,6 +1643,9 @@ newWindow = function(wid)
     end)(),
     escape = false, -- Escape must not close the chat
     strata = "LOW", -- under every other window, as the game's chat; the game's input bar lives here
+    -- it stays where it is when a vendor, a mailbox or the auction house opens over it, as the
+    -- game's chat does
+    dodge = false,
   })
   local bar = CreateFrame("Frame", nil, W.win.content)
   bar:SetPoint("TOPLEFT", 0, 0)
@@ -1891,7 +1894,10 @@ function View.Apply()
   for _, W in pairs(wins) do
     layoutTabs(W)
   end
-  if wins[View.MAIN] and (View.LayoutKind() ~= "tabs" or ns.Inbox.Frame() or ns.Decks.Frame()) then
+  if
+    wins[View.MAIN]
+    and (View.LayoutKind() ~= "tabs" or ns.Inbox.Frame() or ns.Decks.Frame() or ns.Board.Frame())
+  then
     View.SetLayout(View.LayoutKind()) -- a font or a layout changed: the layout drawn again
   end
 end
@@ -1997,7 +2003,7 @@ end
 -- The main window's layout (plan-chat-v3.md §7.4, ADR 0075, amended by ADR 0076): the one window
 -- ("inbox"), or the tabs of version 2 (`/bchat tabs`, until V35). The Inbox takes the place of the
 -- tab bar and the message areas; the input bar stays. The Switchboard went in V31.
-View.LAYOUTS = { tabs = true, inbox = true, decks = true }
+View.LAYOUTS = { tabs = true, inbox = true, decks = true, board = true }
 
 function View.LayoutKind()
   local kind = profile().layoutKind
@@ -2007,7 +2013,10 @@ end
 -- The layout of a kind that takes the tabs' place: the two decks (plan-chat-two-decks.md), the
 -- Inbox of version 3 (until V35), or nil for the tabs.
 local function layoutOf(kind)
-  return (kind == "decks" and ns.Decks) or (kind == "inbox" and ns.Inbox) or nil
+  return (kind == "board" and ns.Board)
+    or (kind == "decks" and ns.Decks)
+    or (kind == "inbox" and ns.Inbox)
+    or nil
 end
 
 function View.SetLayout(kind)
@@ -2026,12 +2035,13 @@ function View.SetLayout(kind)
     end
   end
   -- the other layouts' frames go; the decks give the window's head back
-  for _, other in ipairs({ ns.Inbox, ns.Decks }) do
+  for _, other in ipairs({ ns.Inbox, ns.Decks, ns.Board }) do
     if other ~= v3 and other.Frame() then
       other.Frame():Hide()
     end
   end
   ns.Decks.TakeHead(W, v3 == ns.Decks)
+  ns.Board.TakeHead(W, v3 == ns.Board) -- the board gives its column and its head back
   ns.Places.ShowWindows(v3 ~= nil and W.win:IsShown())
   if v3 then
     W.filterRow:Hide()

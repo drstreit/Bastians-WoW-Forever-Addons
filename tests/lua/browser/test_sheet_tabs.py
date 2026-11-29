@@ -118,3 +118,20 @@ def test_a_character_reads_in_tabs_with_the_facts_as_tiles(wow: WowRuntime):
     texts = block_texts(wow)
     assert texts == ["The bank was not read yet: open it once on this character."] or len(texts) > 0
     assert wow.errors == []
+
+
+def test_a_dungeon_without_an_attunement_names_the_tab_and_says_so(wow: WowRuntime):
+    # the fixture's Molten Core has no attunement: its tab read "nil" (the mock's picture of a
+    # raid's page, 26.11.2026), the chapter's `label` names it now
+    boot(wow)
+    wow.execute('Bastians:GetService("data"):LoadPack("world")')
+    wow.run_frames(3)
+    wow.execute(f"{BR}.Open('dungeon:409')")
+    wow.run_frames(5)
+    labels = {t[0]: t[1] for t in tabs(wow)}
+    assert labels["attunement"] == "Attunement"
+    assert "nil" not in labels.values()
+    wow.execute(f"{DS}:SetTab('attunement')")
+    wow.run_frames(3)
+    assert cards(wow) == ["attunement"] and block_texts(wow) == ["No attunement needed."]
+    assert wow.errors == []

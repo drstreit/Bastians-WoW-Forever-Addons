@@ -442,8 +442,18 @@ def test_a_shown_quest_of_the_log_has_the_hand_ins_question_mark(wow: WowRuntime
     wow.fire("QUEST_LOG_UPDATE")
     wow.advance(0.3)
     pins = quest_pins("quest:176")  # asked at the draw: done now, without showing it again
-    assert pins and all(p.icon == wow.eval(f"{icon}('questActive')") for p in pins)
+    # done: the large gold "?", the bare glyph
+    glyph = wow.eval("Bastians.UI.GLYPH_PATHS.questActive")
+    assert pins and all(p.icon == glyph and p.size == 30 for p in pins)
     assert all(p.color is None for p in pins)
+    icons = [
+        f.icon for f in shown(wow, "pinPool") if f.pin.ref == "quest:176" and f.pin.priority == 95
+    ]
+    gold = wow.eval("Bastians.UI.Style.C.gold")
+    assert icons and all(
+        (t.vertexColor[1], t.vertexColor[2], t.vertexColor[3]) == (gold[1], gold[2], gold[3])
+        for t in icons
+    )  # painted in the theme's gold
     # a quest not in the log keeps its type's glyph
     assert wow.eval("Bastians:Entity('quest:7'):Facet('pin')") is None
     assert wow.errors == []

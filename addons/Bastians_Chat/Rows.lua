@@ -1422,3 +1422,370 @@ function Rows.FindFrom(items, id)
   end
   return nil
 end
+
+-- ---------------------------------------------------------------------------------------------
+-- The board's rows (ADR 0094, chat.md "Views and lines"; the approved board's `.ln`, `.newd`,
+-- `.day`, `.run`): a line with its time in a column of its own, the place's tag where places mix,
+-- the name in its class colour and the text in its channel's colour, a faint gold wash under what
+-- needs the player and a gold bar left of the player's own; "N new"; a day; a person's runs with
+-- their portrait. Lengths in game units.
+-- ---------------------------------------------------------------------------------------------
+
+Rows.LINE_X = 10 -- a line's side padding
+Rows.TIME_W = 28 -- the time's column
+Rows.TIME_GAP = 6
+Rows.BOARD_PAD = 2 -- above and below a board line's text
+Rows.LINE_SIZE = 13 -- the board's text in its own face (the player's chosen font wins)
+Rows.LINE_SPACING = 4 -- 13 / 1.33 on the board: about 17 a line
+Rows.TAG_H = 15
+Rows.TAG_PAD = 4
+Rows.TAG_GAP = 5
+Rows.FACE = 20 -- a run's portrait
+Rows.RUN_GAP = 8
+
+-- A transparent gap of `w` units in a text: the top left texel of a Core tile is clear (its
+-- rounded corner), so the place's tag can stand over it and the words still wrap under it.
+local GAP_TEX = "Interface\\AddOns\\Bastians_Core\\Media\\Tiles\\chat_plus"
+function Rows.Spacer(w)
+  w = math.max(1, math.floor((w or 0) + 0.5))
+  return ("|T%s:1:%d:0:0:64:64:0:1:0:1|t"):format(GAP_TEX, w)
+end
+
+-- The board's lines in the board's face (Alegreya Sans 13) unless the player chose a font or a
+-- size under Text: then theirs, as every chat line (chat.md "The one look").
+function Rows.BoardFont(fs)
+  local p = profile()
+  if type(p.font) == "string" and p.font ~= "" then
+    return ns.View.ApplyFont(fs)
+  end
+  S.OwnFont(fs)
+  local size = rawget(p, "fontSize") or Rows.LINE_SIZE
+  local flags = (type(p.outline) == "string" and p.outline) or ""
+  local ok = pcall(fs.SetFont, fs, S.BOOK_FONTS.bookSans, size, flags)
+  if not ok then
+    ns.View.ApplyFont(fs)
+  end
+  pcall(fs.SetSpacing, fs, rawget(p, "spacing") or Rows.LINE_SPACING)
+end
+
+-- The name a line's speaker gets: their class colour where the client tells it, else the
+-- line's own colour; the player "You" (or "You to Lyra" for their whisper) in the line's own
+-- colour, as the approved board shows it (its runs' "You" is the gold).
+function Rows.NameText(rec, item)
+  local speaker = rec.who
+  if rec.own then
+    return item and item.toName and L["You to %s"]:format(item.toName) or L["You"]
+  end
+  local name = speaker and (speaker.rp or (speaker.name and short(speaker.name))) or nil
+  if not name then
+    return nil
+  end
+  local look = speaker.guid and ns.Board and ns.Board.LookOfGuid(speaker.guid)
+  local r, g, b
+  if look and look.class then
+    r, g, b = ns.Compat.ClassColor(look.class)
+  end
+  if r then
+    return S.hex({ r, g, b }) .. name .. "|r" -- the client's class colour, a value
+  end
+  return name
+end
+
+-- A board line's words: "Name: text", "Name text" for an emote, the line as the game wrote it
+-- for a line without a speaker (loot, system, an addon) and for a secret one (never read).
+function Rows.LineText(rec, item)
+  if rec.secret or type(rec.text) ~= "string" then
+    return rec.text
+  end
+  local name = rec.who and Rows.NameText(rec, item)
+  local body = rec.body
+  if not name or type(body) ~= "string" then
+    return ns.View.Decorate({ text = rec.text, dim = rec.dim, noStamp = true })
+  end
+  local p = profile()
+  local words = p.itemIcons and Model.ItemIcons(body, ns.Compat.ItemIcon) or body
+  words = Model.Linkify(words, S.H.chat)
+  if rec.chatType == "TEXT_EMOTE" then
+    return words -- the game's sentence names its speaker itself
+  elseif rec.chatType == "EMOTE" then
+    return name .. " " .. words
+  end
+  return name .. ": " .. words
+end
+
+local function boardLinks(f)
+  if f.SetHyperlinksEnabled then
+    f:SetHyperlinksEnabled(true)
+  end
+  f:SetScript("OnHyperlinkClick", function(self, link, text, button)
+    self.linkAt = GetTime()
+    ns.View.OnLink(self, link, text, button)
+  end)
+  f:SetScript("OnHyperlinkEnter", function(self, link)
+    if type(link) == "string" and link:find("^player:") then
+      Rows.ShowPerson(self, link:match("^player:([^:]+)"))
+      return
+    end
+    if type(link) == "string" and not link:find("^player") and not link:find("^addon") then
+      GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+      pcall(GameTooltip.SetHyperlink, GameTooltip, link)
+      GameTooltip:Show()
+    end
+  end)
+  f:SetScript("OnHyperlinkLeave", function()
+    GameTooltip:Hide()
+  end)
+end
+
+-- A plain click answers where the line was said (V5), a right click its menu; a link's own click
+-- comes first and the row steps aside.
+local function boardClicks(f)
+  f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  f:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then
+      ns.Menus.Line(self.item, self)
+      return
+    end
+    if button ~= "LeftButton" or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() then
+      return
+    end
+    local at, item = GetTime(), self.item
+    C_Timer.After(0, function()
+      if self.linkAt ~= at and self.item == item then
+        -- the game's bar opens on where the line was said; left unsent, Enter goes back to where
+        -- the player wrote (CR1.1: a click on a trader's line had made Enter whisper)
+        Rows.Click(item)
+      end
+    end)
+  end)
+  boardLinks(f)
+end
+
+local function makeLine(parent)
+  local f = CreateFrame("Button", nil, parent)
+  f.wash = S.fill(f, S.C.accent, "BACKGROUND")
+  S.tint(f.wash, S.C.accent, 0)
+  f.hl = S.fill(f, S.C.hover, "HIGHLIGHT")
+  f.me = S.fill(f, S.C.accent, "BORDER")
+  f.me:ClearAllPoints()
+  f.me:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  f.me:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+  f.me:SetWidth(2)
+  f.time = S.SetRole(S.text(f, 11, S.C.dim), "bookSans")
+  f.time:SetWidth(Rows.TIME_W)
+  f.time:SetWordWrap(false)
+  f.text = f:CreateFontString(nil, "ARTWORK")
+  f.text:SetJustifyH("LEFT")
+  f.text:SetWordWrap(true)
+  f.tag = CreateFrame("Frame", nil, f)
+  f.tag:SetFrameLevel((f:GetFrameLevel() or 1) + 1)
+  f.tag.bg = S.roundFill(f.tag, S.C.chanChannel, 3)
+  f.tag.text = S.SetRole(S.text(f.tag, 10.5, S.C.chanChannel), "bookCaps")
+  f.tag.text:SetPoint("CENTER", f.tag, "CENTER", 0, 0)
+  f.tag.text:SetWordWrap(false)
+  f.tag:Hide()
+  boardClicks(f)
+  -- a line a player of the suite passed on names who and where (ADR 0095 decision 5)
+  f:SetScript("OnEnter", function(self)
+    local sh = self.item and self.item.rec and self.item.rec.shared
+    if sh then
+      GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+      S.TipLine(GameTooltip, L["Passed on by %s"]:format(Model.ShortName(sh.by or "?")), "tipText")
+      if sh.zone then
+        S.TipLine(GameTooltip, L["heard in %s"]:format(sh.zone), "tipDim")
+      end
+      GameTooltip:Show()
+    end
+  end)
+  f:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  return f
+end
+
+-- A line's age in Trade and LFG (ADR 0095 decision 4): "now", "4m", "2h", "3d".
+function Rows.Age(t, now)
+  if type(t) ~= "number" then
+    return ""
+  end
+  local d = math.max(0, (now or time()) - t)
+  if d < 60 then
+    return L["now"]
+  elseif d < 3600 then
+    return L["%dm"]:format(math.floor(d / 60))
+  elseif d < 86400 then
+    return L["%dh"]:format(math.floor(d / 3600))
+  end
+  return L["%dd"]:format(math.floor(d / 86400))
+end
+
+-- item = { kind = "bline", rec, tag (the place's word), tagToken, need, toName, age }
+local function fillLine(f, item, width)
+  local rec = item.rec
+  f.item = item
+  if item.hidden then -- an older post of an offer posted again: the newest stands for it
+    f.text:SetText("")
+    f.time:SetText("")
+    f.tag:Hide()
+    f.me:Hide()
+    S.tint(f.wash, S.Tok(f, "accent"), 0)
+    return 0
+  end
+  local pad = Rows.BOARD_PAD
+  f.time:ClearAllPoints()
+  f.time:SetPoint("TOPLEFT", f, "TOPLEFT", Rows.LINE_X, -(pad + 1))
+  f.time:SetText(item.age and Rows.Age(rec.t) or date("%H:%M", rec.t or time()))
+  local x = Rows.LINE_X + Rows.TIME_W + Rows.TIME_GAP
+  local spacer = ""
+  if item.tag and not rec.secret then
+    local token = S.Tok(f, item.tagToken or "chanChannel") or S.C.chanChannel
+    f.tag.text:SetText(S.LabelCaps(f.tag.text, item.tag))
+    S.ink(f.tag.text, token)
+    local tw = math.floor((f.tag.text:GetStringWidth() or 30) + 2 * Rows.TAG_PAD + 0.5)
+    f.tag:SetSize(tw, Rows.TAG_H)
+    f.tag:ClearAllPoints()
+    f.tag:SetPoint("TOPLEFT", f, "TOPLEFT", x, -(pad + 1))
+    S.tint(f.tag.bg, token, 0.16) -- the place's colour on a sixth of it
+    f.tag:Show()
+    spacer = Rows.Spacer(tw + Rows.TAG_GAP)
+  else
+    f.tag:Hide()
+  end
+  Rows.BoardFont(f.text)
+  f.text:ClearAllPoints()
+  f.text:SetPoint("TOPLEFT", f, "TOPLEFT", x, -pad)
+  f.text:SetWidth(math.max(10, width - x - Rows.LINE_X))
+  local text = Rows.LineText(rec, item)
+  if rec.secret then
+    f.text:SetText(text) -- shown as it came, never read (chat.md)
+  else
+    f.text:SetText(S.ReadableText(spacer .. (text or ""), f))
+  end
+  Rows.InkLine(f.text, f, rec, "text")
+  S.tint(f.wash, S.Tok(f, "accent"), item.need and 0.07 or 0)
+  if rec.own then
+    S.tint(f.me, S.Tok(f, "accent"), 0.6)
+    f.me:Show()
+  else
+    f.me:Hide()
+  end
+  local h = f.text:GetStringHeight() or 12
+  return math.floor(math.max(h, Rows.TAG_H) + 2 * pad + 0.5)
+end
+
+-- "9 new": the board's red words between two red rules, before the first unread line.
+local function makeNewLine(parent)
+  local f = CreateFrame("Frame", nil, parent)
+  f.text = S.SetRole(S.text(f, 11, S.C.chatNew), "bookCaps")
+  f.left = S.fill(f, S.C.chatNewRule, "ARTWORK")
+  f.left:ClearAllPoints()
+  f.left:SetPoint("LEFT", f, "LEFT", Rows.LINE_X, 0)
+  f.left:SetSize(22, 1)
+  f.text:SetPoint("LEFT", f.left, "RIGHT", 6, 0)
+  f.right = S.fill(f, S.C.chatNewRule, "ARTWORK")
+  f.right:ClearAllPoints()
+  f.right:SetPoint("LEFT", f.text, "RIGHT", 6, 0)
+  f.right:SetPoint("RIGHT", f, "RIGHT", -Rows.LINE_X, 0)
+  f.right:SetHeight(1)
+  return f
+end
+
+-- "Yesterday", "Today": a quiet word in the middle between a person's runs.
+local function makeDayLine(parent)
+  local f = CreateFrame("Frame", nil, parent)
+  f.text = S.SetRole(S.text(f, 11, S.C.dim), "bookCaps")
+  f.text:SetPoint("CENTER", f, "CENTER", 0, -1)
+  return f
+end
+
+-- A run of one speaker's lines (V30): their portrait in its class ring, the name and the time
+-- once, the lines under them; the player's own with a gold bar at the left on a faint wash.
+local function makeBoardRun(parent)
+  local f = CreateFrame("Button", nil, parent)
+  f.wash = S.fill(f, S.C.accent, "BACKGROUND")
+  S.tint(f.wash, S.C.accent, 0)
+  f.me = S.fill(f, S.C.accent, "BORDER")
+  f.me:ClearAllPoints()
+  f.me:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  f.me:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+  f.me:SetWidth(2)
+  f.face = ns.Board.NewFace(f, Rows.FACE, "run")
+  f.face:SetPoint("TOPLEFT", f, "TOPLEFT", Rows.LINE_X, -5)
+  f.name = S.SetRole(S.text(f, 12, S.C.text), "bookSans")
+  f.name:SetWordWrap(false)
+  f.when = S.SetRole(S.text(f, 11, S.C.dim), "bookSans")
+  f.text = f:CreateFontString(nil, "ARTWORK")
+  f.text:SetJustifyH("LEFT")
+  f.text:SetWordWrap(true)
+  f:RegisterForClicks("RightButtonUp")
+  f:SetScript("OnClick", function(self, button)
+    if button == "RightButton" and self.item then
+      ns.People.RunMenu(self.item, self)
+    end
+  end)
+  boardLinks(f)
+  return f
+end
+
+-- item = { kind = "brun", out, at, name, lines, key (the person's), bn }
+local function fillBoardRun(f, item, width)
+  f.item = item
+  local x = Rows.LINE_X + Rows.FACE + Rows.RUN_GAP
+  ns.Board.PaintFace(f.face, item.out and "me" or item.key)
+  f.name:ClearAllPoints()
+  f.name:SetPoint("TOPLEFT", f, "TOPLEFT", x, -4)
+  if item.out then
+    f.name:SetText(L["You"])
+    S.ink(f.name, S.Tok(f, "accent"))
+  else
+    local look = ns.Board.LookOf(item.key)
+    local r, g, b = ns.Compat.ClassColor(look and look.class)
+    f.name:SetText(item.name or "")
+    if r then
+      S.inked[f.name] = nil
+      f.name:SetTextColor(r, g, b) -- the client's class colour, a value
+    else
+      S.ink(f.name, S.Tok(f, item.bn and "chanBnet" or "chanWhisper"))
+    end
+  end
+  f.when:ClearAllPoints()
+  f.when:SetPoint("LEFT", f.name, "RIGHT", 6, 0)
+  f.when:SetText(date("%H:%M", item.at or time()))
+  Rows.BoardFont(f.text)
+  f.text:ClearAllPoints()
+  f.text:SetPoint("TOPLEFT", f, "TOPLEFT", x, -(4 + 16))
+  f.text:SetWidth(math.max(10, width - x - Rows.LINE_X))
+  local body = {}
+  for i, text in ipairs(item.lines or {}) do
+    body[i] = ns.View.Decorate({ text = text, noStamp = true })
+  end
+  f.text:SetText(S.ReadableText(table.concat(body, "\n"), f))
+  S.ink(f.text, S.Tok(f, "text"))
+  if item.out then
+    S.tint(f.me, S.Tok(f, "accent"), 0.6)
+    f.me:Show()
+    S.tint(f.wash, S.Tok(f, "accent"), 0.04)
+  else
+    f.me:Hide()
+    S.tint(f.wash, S.Tok(f, "accent"), 0)
+  end
+  local h = 4 + 16 + (f.text:GetStringHeight() or 12) + 6
+  return math.floor(math.max(h, Rows.FACE + 10) + 0.5)
+end
+
+Rows.KINDS.bline = { make = makeLine, fill = fillLine }
+Rows.KINDS.bnew = {
+  make = makeNewLine,
+  fill = function(f, item)
+    f.text:SetText(S.LabelCaps(f.text, L["%d new"]:format(item.n or 0)))
+    return 17
+  end,
+}
+Rows.KINDS.bday = {
+  make = makeDayLine,
+  fill = function(f, item)
+    f.text:SetText(item.label or "") -- as written: the small capitals' face keeps the capital
+    return 19
+  end,
+}
+Rows.KINDS.brun = { make = makeBoardRun, fill = fillBoardRun }

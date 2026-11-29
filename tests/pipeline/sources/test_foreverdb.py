@@ -114,6 +114,8 @@ def test_entity_refs():
     assert fdb.parse_entity_refs("n823") == ("npc:823",)
     assert fdb.parse_entity_refs("o1234, n5") == ("object:1234", "npc:5")
     assert fdb.parse_entity_refs("") == ()
+    # an item starts the quest (ForeverDB 0.77.3, 28.11.2026: Sharptalon's Claw)
+    assert fdb.parse_entity_refs("i16305") == ("item:16305",)
     with pytest.raises(ValueError):
         fdb.parse_entity_refs("x5")
 

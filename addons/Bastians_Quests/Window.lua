@@ -453,6 +453,11 @@ local function renderAttune(host)
       return B.Compat.GetItemCount(id) > 0
     end,
     rep = B.Compat.GetReputation,
+    -- the raid's state as a chip after the list's name (data.md "Raid status" RS4)
+    raid = function(instanceID)
+      local service = data()
+      return service and service.RaidState and service:RaidState(instanceID) or nil
+    end,
   })
   host:SetRows(rows)
   host:SetSummary(V.attunementSummary(s))

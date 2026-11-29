@@ -457,7 +457,7 @@ end
 local function clearDisplay(title)
   local d = getDisplay()
   d.title:SetText(title .. "   (/bprobe hide)")
-  for _, key in ipairs({ "tech", "models", "reveal", "portraits" }) do
+  for _, key in ipairs({ "tech", "models", "reveal", "portraits", "faces" }) do
     local part = rawget(d, key) -- rawget: a stub frame answers every name
     if part then
       part:Hide()
@@ -2503,6 +2503,11 @@ local HELP = {
   "/bprobe chatbasics log - the game's combat log as a window of its own; again puts it back (X15)",
   "/bprobe chatbasics settings [n] | menus [channels | emotes] | whisper | meter - the game's Chat"
     .. " Settings, its menus, what it keeps of whispers, its meter after a fight (X16 to X19)",
+  "/bprobe chatreboot guid | faces [n] | flash [yes | no] | sound [yes | no] | bar | channels - Chat's"
+    .. " reboot: race and sex of the people in chat (counts only), the race portraits and the new tiles,"
+    .. " the taskbar's flash, a sound in the background (X20 to X26), the game's bar and Chat's find"
+    .. " line (X27, X28), the channels and their lines (X29 to X31); guid and faces run by themselves"
+    .. " once, bar and channels at every login",
   "/bprobe p1 | p2 | p3 | p5 [fileID or path] | p6 | p10  - one probe",
   "/bprobe p4 <label>  - record a landmark at your position (and your target: NPC, object, node)",
   "/bprobe alpha  - the Map_Art overview cells over red (transparency test)",
@@ -4234,11 +4239,449 @@ end
 -- after the first login with the one look (after W2's sequence); `/bprobe windows` by hand.
 -- ---------------------------------------------------------------------------------------------
 
+-- /bprobe talk [strip | game | hide | show | press <name> | choose <n> | stop]: what the quest
+-- window of ADR 0091 follows (forever-api.md T1). It records by itself from the login on (the
+-- automatic probes over manual checks): every show and hide of the game's gossip
+-- window, its quest window and the quest window's four panels with the time, beside the visit's
+-- events; each line holds which of them are shown and each named button's state. While the quest
+-- window is shown, a change of a button's state is a line too (the game enables Accept when the
+-- quest's text has run). An action the game blocks for an addon is a line.
+-- `strip` switches the follower's trial: the game's quest window invisible and a strip of buttons
+-- in its place that press the game's buttons, enabled as the game's are; `game` shows the game's
+-- window for this visit. `hide`, `show`, `press`, `choose` do one thing by hand. `stop` ends the
+-- recording until `/bprobe talk` starts a fresh record. /reload saves.
+-- In a function of its own: this file's main chunk has its 200 local variables (see W2 above),
+-- and a block's locals count among them.
+W2.talk = (function()
+  local FRAMES = {
+    "GossipFrame",
+    "QuestFrame",
+    "QuestFrameGreetingPanel",
+    "QuestFrameDetailPanel",
+    "QuestFrameProgressPanel",
+    "QuestFrameRewardPanel",
+  }
+  local PAGES = {
+    { "QuestFrameGreetingPanel", "greeting" },
+    { "QuestFrameDetailPanel", "offer" },
+    { "QuestFrameProgressPanel", "progress" },
+    { "QuestFrameRewardPanel", "reward" },
+  }
+  local BUTTONS = {
+    accept = "QuestFrameAcceptButton",
+    decline = "QuestFrameDeclineButton",
+    continue = "QuestFrameCompleteButton",
+    complete = "QuestFrameCompleteQuestButton",
+    goodbye = "QuestFrameGoodbyeButton",
+    greetbye = "QuestFrameGreetingGoodbyeButton",
+  }
+  local ORDER = { "accept", "decline", "continue", "complete", "goodbye", "greetbye" }
+  local EVENTS = {
+    "GOSSIP_SHOW",
+    "GOSSIP_CLOSED",
+    "QUEST_GREETING",
+    "QUEST_DETAIL",
+    "QUEST_PROGRESS",
+    "QUEST_COMPLETE",
+    "QUEST_FINISHED",
+    "QUEST_ACCEPTED",
+    "QUEST_TURNED_IN",
+    "ADDON_ACTION_BLOCKED",
+    "ADDON_ACTION_FORBIDDEN",
+    "PLAYER_REGEN_ENABLED",
+    "CHAT_MSG_TEXT_EMOTE", -- the quiet talk (ADR 0092): the player's own emote only
+  }
+  local MAX, KEEP, SAMPLE, CHOICES = 400, 4, 0.25, 4
+  local run -- the record being written: made at the first line after a login or by the command
+  local watcher, strip -- the event frame (its OnUpdate only while the quest window shows), the strip
+  local lastSig, sinceSample = nil, 0
+  local veiled, byHand, pressing = false, false, nil
+
+  local function fighting()
+    local fn = rawget(_G, "InCombatLockdown")
+    return type(fn) == "function" and fn() and true or false
+  end
+
+  -- Which of the frames are shown, each named button's state, and both as one string.
+  local function state()
+    local shown, buttons, sig = {}, {}, {}
+    for _, n in ipairs(FRAMES) do
+      local f = rawget(_G, n)
+      if f and f:IsShown() then
+        shown[#shown + 1] = n
+      end
+    end
+    for _, key in ipairs(ORDER) do
+      local n = BUTTONS[key]
+      local b = rawget(_G, n)
+      if b then
+        local s = {
+          shown = b:IsShown() and true or false,
+          visible = b:IsVisible() and true or false,
+          enabled = b:IsEnabled() and true or false,
+        }
+        buttons[n] = s
+        sig[#sig + 1] = (s.visible and "v" or "-") .. (s.enabled and "e" or "-")
+      end
+    end
+    return shown, buttons, table.concat(shown, ",") .. "|" .. table.concat(sig)
+  end
+
+  local function begin()
+    if run then
+      return run
+    end
+    db.results = db.results or {}
+    local old = db.results.talk
+    if type(old) == "table" and type(old.lines) == "table" and #old.lines > 0 then
+      local list = db.results.talkOld or {}
+      db.results.talkOld = list
+      table.insert(list, 1, old)
+      while #list > KEEP do
+        table.remove(list)
+      end
+    end
+    run = { at = now(), present = {}, lines = {}, strip = db.talkStrip == true }
+    run.taintLog = try(rawget(_G, "GetCVar"), "taintLog")
+    db.results.talk = run
+    for _, n in ipairs(FRAMES) do
+      run.present[n] = rawget(_G, n) ~= nil
+    end
+    for _, n in pairs(BUTTONS) do
+      run.present[n] = rawget(_G, n) ~= nil
+    end
+    return run
+  end
+
+  local function note(what, name, extra)
+    if db.talkOff then
+      return
+    end
+    local r = begin()
+    local shown, buttons, sig = state()
+    lastSig = sig
+    if #r.lines >= MAX then
+      return
+    end
+    local line = {
+      t = GetTime(),
+      what = what,
+      name = name,
+      shown = shown,
+      buttons = buttons,
+      completable = try(rawget(_G, "IsQuestCompletable")),
+      choices = try(rawget(_G, "GetNumQuestChoices")),
+      combat = fighting(),
+      veiled = veiled or nil,
+    }
+    -- Spoken's subtitles (ADR 0092: the quiet talk stands where they do): shown, and their centre
+    local sub = rawget(_G, "SpokenSubtitleFrame")
+    if type(sub) == "table" and sub.IsShown then
+      local x, y = sub:GetCenter()
+      line.spokenSub = { shown = sub:IsShown() and true or false, x = x, y = y }
+    end
+    for k, v in pairs(extra or {}) do
+      line[k] = v
+    end
+    r.lines[#r.lines + 1] = line
+  end
+
+  -- The game's quest window invisible and deaf to the mouse, or back. Never in a fight.
+  local function veil(on)
+    local q = rawget(_G, "QuestFrame")
+    if not q or on == veiled then
+      return
+    end
+    if fighting() then
+      note("veil-waits", on and "hide" or "show")
+      return
+    end
+    q:SetAlpha(on and 0 or 1)
+    q:EnableMouse(not on)
+    veiled = on
+    note(on and "hidden" or "shown", "QuestFrame")
+  end
+
+  local function page()
+    local q = rawget(_G, "QuestFrame")
+    if not (q and q:IsShown()) then
+      return nil
+    end
+    for _, p in ipairs(PAGES) do
+      local f = rawget(_G, p[1])
+      if f and f:IsShown() then
+        return p[2]
+      end
+    end
+    return "unknown"
+  end
+
+  local function press(key)
+    local name = BUTTONS[key]
+    local b = name and rawget(_G, name)
+    if not b then
+      return false
+    end
+    pressing = name
+    local ok, err = pcall(b.Click, b)
+    pressing = nil
+    note(
+      "press",
+      name,
+      { ok = ok, err = not ok and tostring(err) or nil, visible = b:IsVisible() and true or false }
+    )
+    return true
+  end
+
+  local function choose(n)
+    local b = n and rawget(_G, "QuestInfoRewardsFrameQuestInfoItem" .. n)
+    local info = rawget(_G, "QuestInfoFrame")
+    if b then
+      local ok, err = pcall(b.Click, b)
+      note("choose", "button", { n = n, ok = ok, err = not ok and tostring(err) or nil })
+      return true
+    elseif n and info then
+      info.itemChoice = n
+      note("choose", "itemChoice", { n = n, ok = true })
+      return true
+    end
+    return false
+  end
+
+  local function button(parent, text, run2)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(84, 22)
+    b:SetText(text)
+    b:SetScript("OnClick", run2)
+    return b
+  end
+
+  -- The strip: the page's name and one button for each of the game's buttons that is visible,
+  -- enabled as the game's is; the reward choices; "game" for the game's own window.
+  local function drawStrip()
+    local p = page()
+    if not (db.talkStrip and p) then
+      if strip then
+        strip:Hide()
+      end
+      return
+    end
+    if not strip then
+      strip = CreateFrame("Frame", "BastiansProbeTalkStrip", UIParent)
+      strip:SetSize(520, 70)
+      strip:SetPoint("TOP", UIParent, "TOP", 0, -160)
+      strip.text = strip:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+      strip.text:SetPoint("TOPLEFT")
+      strip.buttons, strip.choices = {}, {}
+      for _, key in ipairs(ORDER) do
+        strip.buttons[key] = button(strip, key, function()
+          press(key)
+        end)
+      end
+      for i = 1, CHOICES do
+        strip.choices[i] = button(strip, "reward " .. i, function()
+          choose(i)
+        end)
+      end
+      strip.game = button(strip, "game", function()
+        byHand = true
+        veil(false)
+      end)
+    end
+    strip.text:SetText("probe: " .. p .. (veiled and "" or " (the game's window shows)"))
+    local x = 0
+    for _, key in ipairs(ORDER) do
+      local b, game = strip.buttons[key], rawget(_G, BUTTONS[key])
+      local on = game ~= nil and game:IsVisible() and true or false
+      b:SetShown(on)
+      if on then
+        b:SetEnabled(game:IsEnabled() and true or false)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", strip, "TOPLEFT", x, -22)
+        x = x + 86
+      end
+    end
+    strip.game:ClearAllPoints()
+    strip.game:SetPoint("TOPLEFT", strip, "TOPLEFT", x, -22)
+    local got = try(rawget(_G, "GetNumQuestChoices"))
+    local n = p == "reward" and got.ok and tonumber(got.ret[1]) or 0
+    for i = 1, CHOICES do
+      local b = strip.choices[i]
+      b:SetShown(i <= n)
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", strip, "TOPLEFT", (i - 1) * 86, -46)
+    end
+    strip:Show()
+  end
+
+  -- With the strip on: the game's window goes for every page but the greeting (its quests are
+  -- rows of the game's own, the strip has no button for them) and unless "game" asked for it.
+  local function arrange()
+    local p = page()
+    if p and db.talkStrip then
+      veil(p ~= "greeting" and p ~= "unknown" and not byHand)
+    elseif veiled then
+      veil(false)
+    end
+    drawStrip()
+  end
+
+  local function sample(_, elapsed)
+    sinceSample = sinceSample + elapsed
+    if sinceSample < SAMPLE then
+      return
+    end
+    sinceSample = 0
+    local _, _, sig = state()
+    if sig ~= lastSig then
+      note("change", "buttons")
+      drawStrip()
+    end
+  end
+
+  local function setup()
+    if watcher then
+      return
+    end
+    watcher = CreateFrame("Frame")
+    for _, n in ipairs(FRAMES) do
+      local f = rawget(_G, n)
+      if f and f.HookScript then
+        f:HookScript("OnShow", function()
+          note("show", n)
+          if n == "QuestFrame" then
+            sinceSample = 0
+            watcher:SetScript("OnUpdate", sample)
+          end
+          if n ~= "GossipFrame" then
+            arrange()
+          end
+        end)
+        f:HookScript("OnHide", function()
+          note("hide", n)
+          if n == "QuestFrame" then
+            watcher:SetScript("OnUpdate", nil)
+            byHand = false
+            arrange()
+          end
+        end)
+      end
+    end
+    -- a click the game's button took that the probe did not make: the mouse found it, visible or not
+    for _, name in pairs(BUTTONS) do
+      local b = rawget(_G, name)
+      if b and b.HookScript then
+        b:HookScript("OnClick", function()
+          if pressing ~= name then
+            note("gameclick", name)
+          end
+        end)
+      end
+    end
+    for _, event in ipairs(EVENTS) do
+      pcall(watcher.RegisterEvent, watcher, event)
+    end
+    -- the quiet talk (ADR 0092): does a typed /nod reach DoEmote; does Spoken start a line while
+    -- the game's quest window shows (veiled or not)
+    local function talking()
+      local q, g = rawget(_G, "QuestFrame"), rawget(_G, "GossipFrame")
+      return (q and q:IsShown()) or (g and g:IsShown()) or false
+    end
+    if type(rawget(_G, "DoEmote")) == "function" then
+      hooksecurefunc("DoEmote", function(token, target)
+        if talking() then
+          note("emote", tostring(token), { target = target ~= nil and tostring(target) or nil })
+        end
+      end)
+    end
+    local spoken = rawget(_G, "Spoken")
+    if type(spoken) == "table" and type(spoken.RegisterCallback) == "function" then
+      pcall(spoken.RegisterCallback, spoken, "CLIP_STARTED", function()
+        if talking() then
+          note("clip", "started")
+        end
+      end)
+    end
+    watcher:SetScript("OnEvent", function(_, event, a, b, ...)
+      if event == "CHAT_MSG_TEXT_EMOTE" then
+        -- the player's own emote only (no other player's name is kept): its GUID is the 12th value
+        local guid = select(10, ...)
+        if talking() and guid ~= nil and guid == UnitGUID("player") then
+          note("textemote", "self")
+        end
+        return
+      end
+      if event == "PLAYER_REGEN_ENABLED" then
+        if page() or veiled then
+          arrange() -- what a fight held back
+        end
+      elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
+        note("blocked", event, { addon = tostring(a), func = tostring(b) })
+      else
+        note("event", event)
+      end
+    end)
+    -- the client writes Logs/taint.log only with this on; level 1 names what it blocked
+    local get = try(rawget(_G, "GetCVar"), "taintLog")
+    if get.ok and tostring(get.ret[1]) == "0" then
+      try(rawget(_G, "SetCVar"), "taintLog", "1")
+    end
+  end
+
+  local function probeTalk(arg)
+    local sub, rest = string.match(arg or "", "^%s*(%S*)%s*(.-)%s*$")
+    setup()
+    if sub == "login" then
+      return
+    elseif sub == "stop" then
+      note("stop", "talk")
+      if run then
+        run.stopped = true
+        say("talk: %d lines; /reload to save", #run.lines)
+      end
+      run = nil
+      db.talkOff = true
+      return
+    elseif sub == "strip" then
+      db.talkStrip = not db.talkStrip or nil
+      note("strip", db.talkStrip and "on" or "off")
+      arrange()
+      say("talk: the strip is %s", db.talkStrip and "on: the game's quest window is replaced by it" or "off")
+      return
+    elseif sub == "game" then
+      byHand = true
+      veil(false)
+      drawStrip()
+      return
+    elseif sub == "hide" or sub == "show" then
+      byHand = sub == "show"
+      veil(sub == "hide")
+      return
+    elseif sub == "press" then
+      if not press(rest) then
+        say("talk press: accept, decline, continue, complete, goodbye or greetbye (and it must exist)")
+      end
+      return
+    elseif sub == "choose" then
+      if not choose(tonumber(rest)) then
+        say("talk choose <n>: no reward button and no QuestInfoFrame")
+      end
+      return
+    end
+    db.talkOff = nil
+    run = nil
+    begin()
+    say("talk: a fresh record. It records by itself; /bprobe talk strip | game | stop")
+  end
+  return probeTalk
+end)()
+
 do
-  -- "w9-2": the fixes of W9's run (24.11.2026, evening) run it once more by itself; "w9-1"
-  -- was W9's first (Quests on the board's spacing, 24.11.2026), "w5-1"
+  -- "w9-3": the round corners within three masks a texture (25.11.2026) run it once more by
+  -- itself: the book's front shows its tiles' four corners; "w9-2" was the fixes of W9's run
+  -- (24.11.2026, evening), "w9-1" W9's first (Quests on the board's spacing, 24.11.2026), "w5-1"
   -- was the frame's run (23.11.2026), "w4-1" the kit's
-  local W4_KEY = "w9-2"
+  local W4_KEY = "w9-3"
   local OPEN_WAIT = 1.2 -- seconds for a window to build and lay itself out
   local SHOT_WAIT = 0.4 -- seconds for the screenshot before the window closes
   local SIZE_WAIT = 0.35 -- seconds for a window to lay itself out at another width
@@ -4677,6 +5120,914 @@ do
   W4.run, W4.due, W4.overflows = runW4, w4Due, overflows
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- /bprobe chatreboot <guid | faces [n] | flash [yes | no] | sound [yes | no]>: what Chat's reboot
+-- leans on (plan-chat-reboot.md §5, X20 to X26; X25, a Game Master's flag, cannot be provoked).
+-- guid: what GetPlayerInfoByGUID answers for the people of two minutes of chat lines, counted per
+-- race token and sex value only; their GUIDs stay in a local table for the run, and no name or
+-- GUID is ever kept (CLAUDE.md §8). faces: the race portraits as Chat draws them (the crop, one
+-- round mask), Core's new tiles and a file of Bastians_Chat_Faces, then a screenshot. flash and
+-- sound: the client's call five seconds later, while the owner looks at another window, and the
+-- owner's word. guid and faces run by themselves once per run key after a login.
+-- In a function of its own: this file's main chunk has its 200 local variables (see W2 above).
+-- ---------------------------------------------------------------------------------------------
+W2.chatreboot = (function()
+  local KEY = "cr0-1"
+  local KEPT = 10 -- runs kept per part
+  local GUID_SECONDS, GUID_PEOPLE = 120, 60 -- guid listens this long, or until this many people
+  local GUID_EVENTS = {
+    "CHAT_MSG_SAY",
+    "CHAT_MSG_YELL",
+    "CHAT_MSG_EMOTE",
+    "CHAT_MSG_TEXT_EMOTE",
+    "CHAT_MSG_CHANNEL",
+    "CHAT_MSG_WHISPER",
+    "CHAT_MSG_GUILD",
+    "CHAT_MSG_PARTY",
+    "CHAT_MSG_PARTY_LEADER",
+    "CHAT_MSG_RAID",
+    "CHAT_MSG_RAID_LEADER",
+  }
+  local HEARD = {}
+  for _, event in ipairs(GUID_EVENTS) do
+    HEARD[event] = true
+  end
+  -- the painted portraits (chat.md "Portraits"), female and male in turn, then Human's male by its
+  -- FileDataID (236439 to 236458 are the twenty)
+  local RACES =
+    { "BloodElf", "Draenei", "Dwarf", "Gnome", "Human", "NightElf", "Orc", "Tauren", "Troll", "Undead" }
+  local PORTRAIT = "Interface\\Icons\\Achievement_Character_%s_%s"
+  local HUMAN_MALE = 236448
+  local DISC = "Interface\\AddOns\\Bastians_Core\\Media\\Disc"
+  local LO, HI = 6 / 64, 58 / 64 -- the crop inside the icon's frame
+  local TILES = "Interface\\AddOns\\Bastians_Core\\Media\\Tiles\\"
+  local TILE_KINDS = {
+    "chat_inbox",
+    "chat_group",
+    "chat_guild",
+    "chat_all",
+    "chat_people",
+    "chat_game",
+    "chat_nearby",
+    "chat_general",
+    "chat_trade",
+    "chat_lfg",
+    "chat_services",
+    "chat_plus",
+    "rule_amber",
+    "badge_hunter",
+  }
+  local FACES = "Interface\\AddOns\\Bastians_Chat_Faces\\Faces\\" -- the faces tool's folder (CR2b), no TOC
+  local SHOT_WAIT = 0.6 -- seconds for the cells to draw before the screenshot
+  local LATER = 5 -- seconds for the owner to look at another window before the flash or the sound
+  local SOUND_CVARS = {
+    "Sound_EnableSoundWhenGameIsInBG",
+    "Sound_EnableAllSound",
+    "Sound_EnableSFX",
+    "Sound_MasterVolume",
+  }
+  local GUID_AFTER = 10 -- seconds after the login: guid needs nobody
+  local FACES_AFTER = 60 -- seconds after the perf snapshot: the portrait's probe takes the 45th
+  local TRIES, RETRY = 4, 30 -- behind another probe faces looks again four times; then the next login
+
+  local listening -- the guid run that listens now
+  local listener -- its event frame, made once
+  local ask -- GetPlayerInfoByGUID, as the run found it
+  local seen, own = {}, nil -- the run's GUIDs and the player's own: never saved
+  local session = {} -- this login's automatic parts: armed, and whether guid and faces are done
+  local waiting, tries = false, 0
+
+  local function fighting()
+    local fn = rawget(_G, "InCombatLockdown")
+    return type(fn) == "function" and fn() and true or false
+  end
+
+  local function secret(v)
+    local fn = rawget(_G, "issecretvalue")
+    return type(fn) == "function" and fn(v) == true
+  end
+
+  local function part(name)
+    local all = db.results.chatreboot or {}
+    db.results.chatreboot = all
+    all[name] = all[name] or { runs = {} }
+    return all[name]
+  end
+
+  local function keep(list, entry)
+    list[#list + 1] = entry
+    while #list > KEPT do
+      table.remove(list, 1)
+    end
+    return entry
+  end
+
+  local function due()
+    return not (db.sequences and db.sequences[KEY])
+  end
+
+  -- both automatic parts done: the run key, so the next login leaves them alone
+  local function settle()
+    if not (session.armed and session.guid and session.faces and due()) then
+      return
+    end
+    db.sequences = db.sequences or {}
+    db.sequences[KEY] = { at = now(), build = db.meta and db.meta.build }
+    say("chatreboot: guid and faces have run by themselves; /reload or log out saves the record")
+  end
+
+  -- X20. One person's answer, counted: what the client tells of race, sex and class, never who.
+  local function count(run, ok, ...)
+    if not ok then
+      run.errors = run.errors + 1
+      return
+    end
+    local localized, class, _, race, sex = ...
+    local eighth = select(8, ...)
+    if secret(localized) or secret(class) or secret(race) or secret(sex) or secret(eighth) then
+      run.secret = run.secret + 1
+      return
+    end
+    if localized ~= nil then
+      run.answered = run.answered + 1
+    end
+    if type(class) == "string" and class ~= "" then
+      run.class = run.class + 1
+    end
+    if type(race) == "string" and race ~= "" then
+      run.race = run.race + 1
+      run.races[race] = (run.races[race] or 0) + 1
+    end
+    if type(sex) == "number" then
+      run.sex = run.sex + 1
+      run.sexes[sex] = (run.sexes[sex] or 0) + 1
+    end
+    if eighth ~= nil then
+      run.eighth = run.eighth + 1
+      run.eighthTypes[type(eighth)] = (run.eighthTypes[type(eighth)] or 0) + 1
+    end
+  end
+
+  local function tally(run, guid)
+    if secret(guid) then
+      run.skipped.secret = run.skipped.secret + 1
+    elseif type(guid) ~= "string" or string.sub(guid, 1, 7) ~= "Player-" then
+      run.skipped.other = run.skipped.other + 1
+    elseif guid == own then
+      run.skipped.own = run.skipped.own + 1
+    elseif not seen[guid] then
+      seen[guid] = true
+      run.asked = run.asked + 1
+      count(run, pcall(ask, guid))
+    end
+  end
+
+  local function stop(why)
+    local run = listening
+    if not run then
+      return
+    end
+    listening, seen, own = nil, {}, nil -- the GUIDs go with the run
+    pcall(listener.UnregisterAllEvents, listener)
+    run.ended, run.endedAt = why, now()
+    local values = {}
+    for value in pairs(run.sexes) do
+      values[#values + 1] = value
+    end
+    table.sort(values)
+    for i, value in ipairs(values) do
+      values[i] = string.format("%s: %d", tostring(value), run.sexes[value])
+    end
+    say(
+      "chatreboot guid: %d people, race %d, sex %d%s; /reload saves the record",
+      run.asked,
+      run.race,
+      run.sex,
+      #values > 0 and (" (" .. table.concat(values, ", ") .. ")") or ""
+    )
+    session.guid = true
+    settle()
+  end
+
+  local function hear(event, ...)
+    local run = listening
+    if not (run and HEARD[event]) then
+      return
+    end
+    run.lines[event] = (run.lines[event] or 0) + 1
+    if not pcall(tally, run, (select(12, ...))) then -- the line's GUID is its 12th value
+      run.errors = run.errors + 1
+    end
+    if run.asked >= GUID_PEOPLE then
+      stop("people")
+    end
+  end
+
+  local function listen(by)
+    if listening then
+      say("chatreboot guid: listening already, %d people so far", listening.asked)
+      return
+    end
+    ask = rawget(_G, "GetPlayerInfoByGUID")
+    local run = keep(part("guid").runs, {
+      at = now(),
+      by = by,
+      call = type(ask),
+      limit = { seconds = GUID_SECONDS, people = GUID_PEOPLE },
+      registered = {},
+      lines = {},
+      skipped = { own = 0, other = 0, secret = 0 },
+      asked = 0,
+      answered = 0,
+      errors = 0,
+      secret = 0,
+      race = 0,
+      class = 0,
+      sex = 0,
+      eighth = 0,
+      races = {},
+      sexes = {},
+      eighthTypes = {},
+    })
+    if type(ask) ~= "function" then
+      run.ended = "no call"
+      say("chatreboot guid: this client has no GetPlayerInfoByGUID")
+      session.guid = true
+      return settle()
+    end
+    local okMe, me = pcall(UnitGUID, "player")
+    own = okMe and not secret(me) and me or nil
+    seen = {}
+    if not listener then
+      listener = CreateFrame("Frame") -- its own frame: the probe's event frame drops other events
+      listener:SetScript("OnEvent", function(_, event, ...)
+        hear(event, ...)
+      end)
+    end
+    for _, event in ipairs(GUID_EVENTS) do
+      run.registered[event] = pcall(listener.RegisterEvent, listener, event) -- the client may refuse one
+    end
+    listening = run
+    C_Timer.After(GUID_SECONDS, function()
+      if listening == run then
+        stop("time")
+      end
+    end)
+    say(
+      "chatreboot guid: listening %d s to the chat's lines, best in a city (counts only, no name)",
+      GUID_SECONDS
+    )
+  end
+
+  -- X21, X22, X26. What a texture took and answers; nil: the client draws nothing from the file.
+  local function paint(tex, path)
+    local okSet, ret = pcall(tex.SetTexture, tex, path)
+    local okGet, got = pcall(tex.GetTexture, tex)
+    return {
+      path = path,
+      ok = okSet,
+      setReturned = clean(ret),
+      getTexture = okGet and got ~= nil and tostring(got) or nil,
+    }
+  end
+
+  -- one round mask on a portrait's texture, made once: the game takes three per texture at most
+  local function round(holder, c)
+    if c.masked then
+      return nil
+    end
+    local ok, err = pcall(function()
+      c.mask = c.mask or holder:CreateMaskTexture()
+      c.mask:SetTexture(DISC, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+      c.mask:SetAllPoints(c.tex)
+      c.tex:AddMaskTexture(c.mask)
+      c.masked = true
+    end)
+    return not ok and tostring(err) or nil
+  end
+
+  local function place(holder, i, left, top, size, pitch)
+    local c = holder.cells[i]
+    if not c then
+      c = {
+        tex = holder:CreateTexture(nil, "ARTWORK"),
+        label = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"),
+      }
+      holder.cells[i] = c
+    end
+    c.tex:ClearAllPoints()
+    c.tex:SetSize(size, size)
+    c.tex:SetPoint("TOPLEFT", left, top)
+    c.label:ClearAllPoints()
+    c.label:SetPoint("TOP", c.tex, "BOTTOM", 0, -2)
+    c.label:SetWidth(pitch - 4)
+    c.tex:Show()
+    c.label:Show()
+    return c
+  end
+
+  local function faces(n, by, onDone)
+    local out = keep(part("faces").runs, {
+      at = now(),
+      by = by,
+      combat = fighting(),
+      portraits = {},
+      tiles = {},
+      faces = {},
+    })
+    local d =
+      clearDisplay("Chat reboot: race portraits (cropped, one round mask), Core's tiles, a face's file")
+    local holder = rawget(d, "faces") -- rawget: a stub frame answers every name
+    if not holder then
+      holder = CreateFrame("Frame", nil, d)
+      holder:SetAllPoints(d)
+      d.faces = holder
+      holder.cells = {}
+    end
+    for _, c in ipairs(holder.cells) do
+      c.tex:Hide()
+      c.label:Hide()
+    end
+    holder:Show()
+    local drawn, tiles = 0, 0
+    for i = 1, #RACES + 1 do
+      local race, sex = RACES[i], i % 2 == 0 and "Male" or "Female"
+      local c = place(holder, i, 10 + (i - 1) * 64, -30, 52, 64)
+      local r = paint(c.tex, race and string.format(PORTRAIT, race, sex) or HUMAN_MALE)
+      r.crop = tryMethod(c.tex, "SetTexCoord", LO, HI, LO, HI).ok
+      r.maskError = round(holder, c)
+      r.masks = first(tryMethod(c.tex, "GetNumMaskTextures"))
+      if c.mask then
+        local okMask, got = pcall(c.mask.GetTexture, c.mask)
+        r.maskTexture = okMask and got ~= nil and tostring(got) or nil
+      end
+      out.portraits[i] = r
+      drawn = drawn + (r.getTexture and 1 or 0)
+      local name = race and (race .. "\n" .. string.lower(sex)) or (HUMAN_MALE .. "\nHuman male")
+      c.label:SetText(name .. (r.getTexture and "" or "\nnil"))
+    end
+    for j, kind in ipairs(TILE_KINDS) do
+      local left, top = 10 + ((j - 1) % 7) * 100, -128 - math.floor((j - 1) / 7) * 76
+      local c = place(holder, #RACES + 1 + j, left, top, 44, 100)
+      local r = paint(c.tex, TILES .. kind)
+      r.kind = kind
+      out.tiles[j] = r
+      tiles = tiles + (r.getTexture and 1 or 0)
+      c.label:SetText(kind .. (r.getTexture and "" or "\nnil"))
+    end
+    for k, m in ipairs(n and { n, 0 } or { 0 }) do -- 0: no character has it, surely missing
+      local c = place(holder, #RACES + 1 + #TILE_KINDS + k, 10 + (k - 1) * 100, -282, 52, 100)
+      local r = paint(c.tex, FACES .. m)
+      r.n = m
+      out.faces[k] = r
+      c.label:SetText("face " .. m .. (r.getTexture and "" or "\nnil"))
+    end
+    -- the picture is the proof: a call can succeed and draw nothing
+    C_Timer.After(SHOT_WAIT, function()
+      out.screenshot = try(rawget(_G, "Screenshot"))
+      if db.meta then
+        db.meta.updated = now()
+      end
+      local files = {}
+      for _, r in ipairs(out.faces) do
+        files[#files + 1] = string.format("face %s %s", tostring(r.n), r.getTexture and "drawn" or "missing")
+      end
+      say(
+        "chatreboot faces: %d of %d portraits drawn, %d of %d tiles%s, %s; %s",
+        drawn,
+        #out.portraits,
+        tiles,
+        #TILE_KINDS,
+        tiles < #TILE_KINDS and " (a tile the client has not seen wants a full restart)" or "",
+        table.concat(files, ", "),
+        out.screenshot.ok and "screenshot taken" or ("no screenshot: " .. tostring(out.screenshot.err))
+      )
+      session.faces = true
+      settle()
+      if onDone then
+        C_Timer.After(1.5, onDone) -- the screenshot is taken at the frame's end
+      end
+    end)
+  end
+
+  local function word(name, reply)
+    local out = part(name)
+    out.words = out.words or {}
+    keep(out.words, { answer = reply, at = now() })
+    say("chatreboot %s: your word '%s' is kept; /reload saves it", name, reply)
+  end
+
+  -- X23. The taskbar's flash while the game is in the background.
+  local function flash(rest)
+    if rest == "yes" or rest == "no" then
+      return word("flash", rest)
+    elseif rest then
+      return say("chatreboot flash: yes or no after it, nothing else")
+    end
+    local run = keep(part("flash").runs, { at = now(), call = type(rawget(_G, "FlashClientIcon")) })
+    if run.call ~= "function" then
+      return say("chatreboot flash: this client has no FlashClientIcon")
+    end
+    say(
+      "chatreboot flash: switch to another window now; in %d s the taskbar icon should flash."
+        .. " Then /bprobe chatreboot flash yes (or no)",
+      LATER
+    )
+    C_Timer.After(LATER, function()
+      local r = try(rawget(_G, "FlashClientIcon"))
+      run.flashed = { ok = r.ok, err = r.err, at = now() }
+    end)
+  end
+
+  -- X24. A sound on the Master channel while the game is in the background, and the CVars that
+  -- allow it.
+  local function sound(rest)
+    if rest == "yes" or rest == "no" then
+      return word("sound", rest)
+    elseif rest then
+      return say("chatreboot sound: yes or no after it, nothing else")
+    end
+    local get = resolve("C_CVar.GetCVar") or rawget(_G, "GetCVar")
+    local run = keep(part("sound").runs, { at = now(), cvars = {} })
+    for _, name in ipairs(SOUND_CVARS) do
+      run.cvars[name] = first(try(get, name))
+    end
+    say(
+      "chatreboot sound: switch to another window now; in %d s a sound plays on the Master channel."
+        .. " Then /bprobe chatreboot sound yes (or no)",
+      LATER
+    )
+    say(
+      "chatreboot sound: the game's Sound in Background (Sound_EnableSoundWhenGameIsInBG) is %s",
+      tostring(run.cvars.Sound_EnableSoundWhenGameIsInBG)
+    )
+    C_Timer.After(LATER, function()
+      local kits = rawget(_G, "SOUNDKIT")
+      local kit = type(kits) == "table" and kits.READY_CHECK or 8960
+      local r = try(rawget(_G, "PlaySound"), kit, "Master")
+      run.played = { ok = r.ok, err = r.err, willPlay = first(r), kit = kit, at = now() }
+    end)
+  end
+
+  -- The faces by themselves: when no other probe runs and out of a fight; the display closes again
+  -- after the picture.
+  local function look()
+    if session.faces or not due() then
+      return
+    end
+    if fighting() then
+      waiting = true
+      events:RegisterEvent("PLAYER_REGEN_ENABLED") -- after the fight
+      return
+    end
+    if running then
+      tries = tries + 1
+      if tries <= TRIES then
+        C_Timer.After(RETRY, look)
+      end
+      return
+    end
+    running = true
+    local ok, err = pcall(faces, nil, "login", function()
+      if display then
+        display:Hide()
+      end
+      running = false
+    end)
+    if not ok then
+      running = false
+      say("chatreboot faces failed: %s", tostring(err))
+    end
+  end
+
+  local function login()
+    if session.armed or not due() then
+      return
+    end
+    session.armed = true
+    C_Timer.After(GUID_AFTER, function()
+      if not (listening or session.guid) then
+        listen("login")
+      end
+    end)
+    C_Timer.After(W2.PERF_DELAY + FACES_AFTER, look)
+  end
+
+  local function regen()
+    if waiting then
+      waiting = false
+      look()
+    end
+  end
+
+  -- X27 and X28 (plan-chat-reboot.md CR1.1). X27: what the game's bar holds when it opens (and a
+  -- frame later, after the game's own text and Chat's target), when a line goes out of it and when
+  -- it closes (hidden, or the focus lost), counted for the session: its chat type, whether that is
+  -- its sticky type, whether a whisper's name or a channel is set (never the name or the number),
+  -- the chat style; a frame after the opening, whether the bar is where Chat's chip said. X28:
+  -- what Chat's find line did (Board.FindCounts: keys typed, views drawn with words, lines shown).
+  -- At every login while the probe is installed; the session's counts are one run.
+  local barRun -- this session's
+  local barsHooked = {}
+
+  local function chatBoard()
+    local get = Bastians and Bastians.GetModule
+    local ok, chat = pcall(function()
+      return get and get(Bastians, "Chat", true)
+    end)
+    return ok and type(chat) == "table" and chat.Board or nil
+  end
+
+  local function bump(t, key)
+    key = tostring(key)
+    t[key] = (t[key] or 0) + 1
+  end
+
+  -- one look at a bar, counted under its kind of moment
+  local function barTally(kind, box)
+    if not barRun or type(box) ~= "table" or type(box.GetAttribute) ~= "function" then
+      return
+    end
+    local function attr(name)
+      local ok, v = pcall(box.GetAttribute, box, name)
+      if not ok or secret(v) then
+        return "secret"
+      end
+      return v
+    end
+    local t = barRun.events[kind] or { n = 0, types = {}, sticky = {}, same = 0, tell = 0, channel = {} }
+    barRun.events[kind] = t
+    local chatType, sticky = attr("chatType"), attr("stickyType")
+    t.n = t.n + 1
+    bump(t.types, chatType)
+    bump(t.sticky, sticky)
+    if chatType ~= nil and chatType == sticky then
+      t.same = t.same + 1
+    end
+    local tell = attr("tellTarget")
+    if type(tell) == "string" and tell ~= "" then
+      t.tell = t.tell + 1
+    end
+    bump(t.channel, type(attr("channelTarget"))) -- number, string (a name), nil
+    local board = chatBoard()
+    if board and type(board.FindCounts) == "function" then
+      local ok, counts = pcall(board.FindCounts)
+      if ok and type(counts) == "table" then
+        barRun.find = counts
+      end
+    end
+    return t, board
+  end
+
+  -- a frame after the opening: the game's own text is set (ChatFrameUtil.OpenChat's setText) and
+  -- Chat has put its target in; is the bar where Chat's chip said?
+  local function later(box)
+    local t, board = barTally("later", box)
+    if not (t and board and type(board.HeadOf) == "function" and type(board.Target) == "function") then
+      return
+    end
+    local okH, head = pcall(board.HeadOf, box)
+    local okT, want = pcall(board.Target)
+    if okH and okT then
+      t.chip = t.chip or { agree = 0, differ = 0 }
+      if head == want then
+        t.chip.agree = t.chip.agree + 1
+      else
+        t.chip.differ = t.chip.differ + 1
+      end
+    end
+  end
+
+  local function hookBar(box)
+    if barsHooked[box] or type(box) ~= "table" or type(box.HookScript) ~= "function" then
+      return
+    end
+    barsHooked[box] = true
+    box:HookScript("OnHide", function(self)
+      barTally("hide", self)
+    end)
+    box:HookScript("OnEditFocusLost", function(self)
+      barTally("left", self)
+    end)
+  end
+
+  local function bars()
+    if barRun then
+      return
+    end
+    local get = resolve("C_CVar.GetCVar") or rawget(_G, "GetCVar")
+    barRun = keep(part("bar").runs, {
+      at = now(),
+      build = db.meta and db.meta.build,
+      style = first(try(get, "chatStyle")),
+      calls = {
+        choose = type(resolve("ChatFrameUtil.ChooseBoxForSend")),
+        lastActive = type(resolve("ChatFrameUtil.GetLastActiveWindow")),
+        activate = type(resolve("ChatFrameUtil.ActivateChat")),
+        oldActivate = type(rawget(_G, "ChatEdit_ActivateChat")),
+        openChat = type(resolve("ChatFrameUtil.OpenChat")),
+        typeInfo = type(rawget(_G, "ChatTypeInfo")),
+      },
+      events = {},
+    })
+    local info = rawget(_G, "ChatTypeInfo")
+    if type(info) == "table" then
+      barRun.sticky = {}
+      for _, chatType in ipairs({ "SAY", "YELL", "EMOTE", "PARTY", "RAID", "GUILD", "WHISPER", "CHANNEL" }) do
+        local e = rawget(info, chatType)
+        barRun.sticky[chatType] = type(e) == "table" and e.sticky or nil
+      end
+    end
+    for i = 1, (rawget(_G, "NUM_CHAT_WINDOWS") or 10) do
+      hookBar(rawget(_G, "ChatFrame" .. i .. "EditBox"))
+    end
+    local function onOpen(box)
+      hookBar(box)
+      barTally("open", box)
+      C_Timer.After(0, function()
+        later(box)
+      end)
+    end
+    for _, name in ipairs({ "ChatFrameUtil.ActivateChat", "ChatEdit_ActivateChat" }) do
+      local parent, key = string.match(name, "^(.-)%.?([^%.]+)$")
+      local owner = parent ~= "" and resolve(parent) or _G
+      if type(owner) == "table" and type(rawget(owner, key)) == "function" then
+        if owner == _G then
+          hooksecurefunc(key, onOpen)
+        else
+          hooksecurefunc(owner, key, onOpen)
+        end
+      end
+    end
+    -- a line out of a bar: the game's send while one of its bars is active
+    local send = resolve("C_ChatInfo")
+    if type(send) == "table" and type(rawget(send, "SendChatMessage")) == "function" then
+      hooksecurefunc(send, "SendChatMessage", function()
+        local active = resolve("ChatFrameUtil.GetActiveWindow")
+        local ok, box = pcall(active or function() end)
+        if ok and box then
+          barTally("sent", box)
+        end
+      end)
+    end
+  end
+
+  -- X29 to X31 (plan-chat-reboot.md CR1.2, ADR 0095; "trade and tradelocal
+  -- are empty, even after 15 min in Stormwind"). At every login while the probe is installed, one run
+  -- for the session: what the server offers (EnumerateServerChannels) and the client joined
+  -- (GetChannelList), each channel's category and members (GetChannelDisplayInfo), at the login and
+  -- at each zone change; the chat lines the client sent per channel (its own event frame, apart from
+  -- Chat: the channel string's name and the event's base name side by side, the zone suffix of a
+  -- game channel) and per zone; how many of them stand in Chat's store (as lines, as junk, as Trade
+  -- or LFG) at a /reload or `/bprobe chatreboot channels`; the shared feed's counts (Share.Counts).
+  -- A channel without a zone suffix and not offered by the server is named "custom" (never its name).
+  local chanRun
+  local CHAN_SNAPS = 12
+  local gameNames = {} -- lower base name -> true: offered by the server or seen with a zone suffix
+
+  local function chanBase(name)
+    if type(name) ~= "string" or secret(name) then
+      return nil, nil
+    end
+    local s = name:match("^%d+%.%s*(.-)$") or name
+    local base, zone = s:match("^(.-)%s+%-%s+(.+)$")
+    return base or s, zone
+  end
+
+  local function chanName(name)
+    local base, zone = chanBase(name)
+    if not base then
+      return "secret"
+    end
+    if zone then
+      gameNames[base:lower()] = true
+    end
+    return gameNames[base:lower()] and base or "custom"
+  end
+
+  local function offered()
+    local f = resolve("EnumerateServerChannels")
+    local list = {}
+    if f then
+      local t = { pcall(f) }
+      for i = 2, #t do
+        local v = t[i]
+        if type(v) == "string" and not secret(v) then
+          gameNames[v:lower()] = true
+          list[#list + 1] = v
+        end
+      end
+    end
+    return list, f ~= nil
+  end
+
+  local function chanSnap(why)
+    if not chanRun then
+      return
+    end
+    local list, has = offered()
+    local snap = {
+      at = now(),
+      why = why,
+      zone = first(try(resolve("GetRealZoneText"))),
+      resting = first(try(resolve("IsResting"))),
+      offered = list,
+      enumerate = has,
+      joined = {},
+      details = {},
+    }
+    local gl = resolve("GetChannelList")
+    if gl then
+      local t = { pcall(gl) }
+      local names = {}
+      for i = 2, #t do
+        if type(t[i]) == "number" and type(t[i + 1]) == "string" then
+          names[#names + 1] = { t[i], t[i + 1] }
+        end
+      end
+      for _, e in ipairs(names) do
+        snap.joined[#snap.joined + 1] = { n = e[1], name = chanName(e[2]) }
+      end
+    end
+    local num, info = resolve("GetNumDisplayChannels"), resolve("GetChannelDisplayInfo")
+    if num and info then
+      local ok, n = pcall(num)
+      for i = 1, (ok and tonumber(n) or 0) do
+        local ok2, name, header, _, number, members, active, category = pcall(info, i)
+        if ok2 and not header and type(name) == "string" then
+          snap.details[#snap.details + 1] = {
+            name = chanName(name),
+            n = tonumber(number),
+            members = tonumber(members),
+            active = active and true or false,
+            category = type(category) == "string" and category or nil,
+          }
+        end
+      end
+    end
+    local snaps = chanRun.snaps
+    snaps[#snaps + 1] = snap
+    while #snaps > CHAN_SNAPS do
+      table.remove(snaps, 1)
+    end
+  end
+
+  -- one chat line the client sent: counted by the channel string's name and the event's base name
+  local function chanLine(...)
+    if not chanRun then
+      return
+    end
+    local _, _, _, channelString, _, _, _, _, baseName = ...
+    local name = chanName(channelString)
+    local _, zone = chanBase(channelString)
+    local base = (type(baseName) == "string" and not secret(baseName) and baseName ~= "") and baseName or "?"
+    if base ~= "?" and not gameNames[base:lower()] and name == "custom" then
+      base = "custom"
+    end
+    local key = name .. " | " .. base
+    local h = chanRun.heard[key] or { n = 0, zones = {} }
+    chanRun.heard[key] = h
+    h.n = h.n + 1
+    if zone and name ~= "custom" then
+      h.suffix = h.suffix or zone -- "German 46", "Stormwind City": where the game names it
+    end
+    local here = first(try(resolve("GetRealZoneText"))) or "?"
+    h.zones[here] = (h.zones[here] or 0) + 1
+  end
+
+  -- how many of the session's channel lines stand in Chat's store, by its record's channel
+  local function chanStore()
+    if not chanRun then
+      return
+    end
+    local get = Bastians and Bastians.GetModule
+    local ok, chat = pcall(function()
+      return get and get(Bastians, "Chat", true)
+    end)
+    local st = ok and type(chat) == "table" and chat.Chat and chat.Chat.Store and chat.Chat.Store()
+    if not st then
+      chanRun.store = { none = true }
+      return
+    end
+    local out = {}
+    local okQ, recs = pcall(st.Query, st, {})
+    for _, r in ipairs(okQ and recs or {}) do
+      if r.chatType == "CHANNEL" then
+        local key = chanName(r.channel)
+        local e = out[key] or { n = 0, junk = 0, market = 0, lfg = 0, shared = 0 }
+        out[key] = e
+        e.n = e.n + 1
+        e.junk = e.junk + (r.junk and 1 or 0)
+        e.market = e.market + (r.stream == "market" and 1 or 0)
+        e.lfg = e.lfg + (r.stream == "lfg" and 1 or 0)
+        e.shared = e.shared + (r.shared and 1 or 0)
+      end
+    end
+    chanRun.store = out
+    local share = chat.Share and chat.Share.Counts and select(2, pcall(chat.Share.Counts))
+    chanRun.share = type(share) == "table" and share or nil
+  end
+
+  local chanFrame
+  local function channels()
+    if chanRun then
+      return
+    end
+    chanRun = keep(part("channels").runs, {
+      at = now(),
+      build = db.meta and db.meta.build,
+      snaps = {},
+      heard = {},
+    })
+    chanFrame = chanFrame or CreateFrame("Frame")
+    chanFrame:RegisterEvent("CHAT_MSG_CHANNEL")
+    chanFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+    chanFrame:RegisterEvent("PLAYER_LOGOUT")
+    chanFrame:SetScript("OnEvent", function(_, event, ...)
+      if event == "CHAT_MSG_CHANNEL" then
+        chanLine(...)
+      elseif event == "ZONE_CHANGED_NEW_AREA" then
+        C_Timer.After(5, function()
+          chanSnap("zone")
+        end)
+      elseif event == "PLAYER_LOGOUT" then
+        chanStore() -- a /reload too: the record is saved after this
+      end
+    end)
+    C_Timer.After(20, function()
+      chanSnap("login") -- after the client's own joins and Chat's (15 s)
+    end)
+  end
+
+  local function cmd(arg)
+    local sub, rest = string.match(arg or "", "^(%S*)%s*(.-)%s*$")
+    sub = string.lower(sub or "")
+    rest = rest ~= "" and string.lower(rest) or nil
+    if sub == "channels" then
+      if not chanRun then
+        channels()
+      end
+      chanSnap("hand")
+      chanStore()
+      local parts = {}
+      for key, h in pairs(chanRun.heard) do
+        parts[#parts + 1] = key .. " " .. h.n
+      end
+      table.sort(parts)
+      local stored = {}
+      for key, e in pairs(chanRun.store or {}) do
+        if type(e) == "table" then
+          stored[#stored + 1] = key .. " " .. e.n .. (e.junk > 0 and (" (" .. e.junk .. " junk)") or "")
+        end
+      end
+      table.sort(stored)
+      say(
+        "chatreboot channels: heard %s; in Chat %s (counts only; /reload saves the record)",
+        #parts > 0 and table.concat(parts, ", ") or "nothing",
+        #stored > 0 and table.concat(stored, ", ") or "nothing"
+      )
+      return
+    end
+    if sub == "bar" then
+      if not barRun then
+        bars()
+      end
+      local find = barRun.find or {}
+      local function n(kind)
+        return barRun.events[kind] and barRun.events[kind].n or 0
+      end
+      say(
+        "chatreboot bar: opened %d, sent %d, hidden %d, focus lost %d; chat style %s; find: %d keys, "
+          .. "%d views drawn with words, %s lines shown (counts only; /reload saves the record)",
+        n("open"),
+        n("sent"),
+        n("hide"),
+        n("left"),
+        tostring(barRun.style),
+        find.typed or 0,
+        find.drawn or 0,
+        tostring(find.shown)
+      )
+    elseif sub == "guid" then
+      listen("hand")
+    elseif sub == "faces" then
+      local n = tonumber(rest)
+      if rest and not n then
+        say("chatreboot faces [n]: n is a character's number (its GUID's last part read as hexadecimal)")
+      end
+      faces(n and math.floor(n), "hand")
+    elseif sub == "flash" then
+      flash(rest)
+    elseif sub == "sound" then
+      sound(rest)
+    else
+      say("chatreboot: guid | faces [n] | flash [yes | no] | sound [yes | no] | bar | channels")
+    end
+  end
+
+  return { cmd = cmd, login = login, regen = regen, due = due, bars = bars, channels = channels }
+end)()
+
 local function command(msg)
   local cmd, arg = string.match(msg or "", "^%s*(%S*)%s*(.-)%s*$")
   cmd = string.lower(cmd or "")
@@ -4732,6 +6083,9 @@ local function command(msg)
     end,
     books = probeBooks,
     wonders = probeWonders,
+    talk = function()
+      W2.talk(arg)
+    end,
     ground = function()
       probeGround(arg)
     end,
@@ -4746,6 +6100,9 @@ local function command(msg)
     combatlog = probeCombatLog,
     chatbasics = function()
       probeChatBasics(arg)
+    end,
+    chatreboot = function()
+      W2.chatreboot.cmd(arg)
     end,
     resize = function()
       probeResize(arg)
@@ -4947,6 +6304,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     BastiansProbeDB = BastiansProbeDB or {}
     db = BastiansProbeDB
     db.results = db.results or {}
+    W2.talk("login") -- the talk probe records by itself (ADR 0091, T1)
     events:UnregisterEvent("ADDON_LOADED")
     events:RegisterEvent("PLAYER_LOGIN")
     events:RegisterEvent("TAXIMAP_OPENED")
@@ -5017,6 +6375,9 @@ events:SetScript("OnEvent", function(_, event, arg1)
         end
       end
       C_Timer.After(W2.PERF_DELAY + 45, portraitOnce)
+      W2.chatreboot.login() -- the chat reboot's guid and faces (CR0), once by themselves
+      W2.chatreboot.bars() -- the game's bar and Chat's find line, counted at every login (X27, X28)
+      W2.chatreboot.channels() -- the channels and their lines, counted at every login (X29 to X31)
     end
   elseif event == "PLAYER_REGEN_ENABLED" then
     events:UnregisterEvent("PLAYER_REGEN_ENABLED")
@@ -5029,6 +6390,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
       W4.waiting = false
       W4.run()
     end
+    W2.chatreboot.regen() -- the chat reboot's faces, if they waited for the fight's end
   else
     local handlers = {
       TAXIMAP_OPENED = onTaxiMapOpened,

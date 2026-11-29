@@ -192,6 +192,15 @@ chanXp = "#5b2a9e"      # experience
 chanRep = "#24467e"     # reputation
 chanSystem = "#5e4c00"  # system lines, achievements
 chanNpc = "#5e5010"     # NPCs speaking
+chanGm = "#1b5e86"     # a Game Master (ADR 0094): the ring and the tag
+ruleAmber = "#8a4512"    # a word rule's colour (ADR 0094): its marks in a line
+ruleRed = "#9a2620"
+ruleSlate = "#3a515e"
+ruleViolet = "#5a3a84"
+ruleMoss = "#44561a"
+ruleGold = "#6a4e00"     # the player's name, the built-in rule
+chatNew = "#9a2c22"      # "9 new" over the first unread line (ADR 0094)
+chatNewRule = "#9a2c22"  # its rules left and right
 
 # the kind tiles' eight groups (ADR 0046): value, hostile, place, nature, people, special, goods, other
 tileGold = "#9c6f14"

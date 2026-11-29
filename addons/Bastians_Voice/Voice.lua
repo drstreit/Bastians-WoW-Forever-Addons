@@ -10,25 +10,19 @@ local Model = Voice.Model
 -- The wide orbit in design units: the frame's scale maps them to the screen (voice.md §5).
 Voice.BASE = 300 -- the wide diameter
 Voice.COMPACT = 0.55 -- the compact size as a share of the wide one
-Voice.LIMITS = { places = 6, outer = 7, moons = 4 }
+Voice.LIMITS = { places = 6, outer = 7 }
 Voice.RADII = {
   inner = 64, -- the places' orbit
-  outer = 109, -- the givers', bosses' and readables' orbit
+  outer = 109, -- the bosses' and readables' orbit
   hub = 31, -- the controls in the middle
-  moon = 19, -- a quest moon's distance from its giver
   place = 20, -- the dungeon and the zone
   here = 16, -- the area the player stands in
   area = 12, -- the zone's other areas
-  giver = 12,
-  moonBubble = 7,
   boss = 9,
   read = 9,
   plus = 9,
 }
 Voice.MIN_GAP = 30 -- degrees between two outer bubbles
-
--- The order of a quest's status on the orbit: what the player can act on now first.
-local RANK = { ready = 0, log = 1, available = 2 }
 
 -- Spoken Places' key of an area name (its NormaliseAreaKey, read 01.11.2026): lowercase, no
 -- apostrophe, no leading "the", only letters, digits and single spaces.
@@ -63,38 +57,9 @@ function Model.Bearing(px, py, facing, tx, ty)
   return (-math.deg(angle)) % 360
 end
 
--- The status of a quest to this character: "ready" (hand in), "log", "available", or nil (done, too
--- high, unknown). `entry` is the quest log's entry, `completed` the client's flag, `level` the
--- player's, `record` our data (minLevel).
-function Model.QuestStatus(record, entry, completed, level)
-  if completed then
-    return nil
-  end
-  if entry then
-    return (entry.readyForTurnIn or entry.isComplete) and "ready" or "log"
-  end
-  if not record then
-    return nil
-  end
-  local min = record.minLevel or record.level
-  if min and level and level < min then
-    return nil
-  end
-  return "available"
-end
-
-local function rank(item)
-  return RANK[item.status] or 3
-end
-
--- Sorts in place: what the player can act on first, unheard before heard, nearer first, then by
--- name so the order is stable.
+-- Sorts in place: unheard before heard, nearer first, then by name so the order is stable.
 function Model.Order(list)
   table.sort(list, function(a, b)
-    local ra, rb = rank(a), rank(b)
-    if ra ~= rb then
-      return ra < rb
-    end
     if (a.heard and true or false) ~= (b.heard and true or false) then
       return not a.heard
     end
@@ -107,9 +72,8 @@ function Model.Order(list)
   return list
 end
 
--- Caps the lists for the orbit: `limits.places` inner bubbles, `limits.outer` outer ones, each
--- giver's quests to `limits.moons` (its `more` counts the rest). Returns the capped lists and the
--- items left out (for the "+n" bubble).
+-- Caps the lists for the ring: `limits.places` inner bubbles, `limits.outer` outer ones. Returns
+-- the capped lists and the items left out (for the "+n" bubble).
 function Model.Pick(places, outer, limits)
   limits = limits or Voice.LIMITS
   local keptPlaces, keptOuter, rest = {}, {}, {}
@@ -121,16 +85,6 @@ function Model.Pick(places, outer, limits)
     end
   end
   for i, o in ipairs(outer) do
-    if o.quests then
-      Model.Order(o.quests)
-      if #o.quests > limits.moons then
-        o.more = #o.quests - limits.moons
-        for j = #o.quests, limits.moons + 1, -1 do
-          rest[#rest + 1] = o.quests[j]
-          table.remove(o.quests, j)
-        end
-      end
-    end
     if i <= limits.outer then
       keptOuter[#keptOuter + 1] = o
     else
@@ -171,8 +125,8 @@ local function spread(list, gap)
 end
 
 -- The arrangement (voice.md §3.2, arrangement A): places evenly on the inner orbit, the first at the
--- top; outer items at their bearing (evenly where none has one), their quests as moons fanned
--- outward. Returns { { item, x, y, r, kind, parent }, ... } in design units of the wide orbit.
+-- top; outer items at their bearing (evenly where none has one). Returns
+-- { { item, x, y, r, kind, deg }, ... } in design units of the wide orbit.
 function Model.Layout(places, outer, radii)
   local R = radii or Voice.RADII
   local out = {}
@@ -197,16 +151,7 @@ function Model.Layout(places, outer, radii)
     local o = slot.item
     local x, y = polar(slot.deg, R.outer)
     local r = R[o.size or o.kind] or R.boss
-    local me = { item = o, x = x, y = y, r = r, kind = o.kind, deg = slot.deg }
-    out[#out + 1] = me
-    if o.quests then
-      local m = #o.quests
-      for j, q in ipairs(o.quests) do
-        local off = (j - (m + 1) / 2) * 26
-        local mx, my = polar(slot.deg + off, R.moon)
-        out[#out + 1] = { item = q, x = x + mx, y = y + my, r = R.moonBubble, kind = "quest", parent = o }
-      end
-    end
+    out[#out + 1] = { item = o, x = x, y = y, r = r, kind = o.kind, deg = slot.deg }
   end
   return out
 end

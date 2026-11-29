@@ -149,6 +149,32 @@ def test_card_lines_wrap_to_three_at_most(wow: WowRuntime):
     assert wow.errors == []
 
 
+def test_a_long_name_wraps_and_the_lines_start_under_it(wow: WowRuntime):
+    """ "wir muessen die hover fenster fuer trainer hoeher machen, die
+    ueberschneiden den text jetzt" ("Delfrum Flintbeard (Journeyman Blacksmith)")."""
+    boot(wow)
+    wow.execute(f"{MAP_}.Fly(0, 0, 0, 6)")
+    wow.advance(0.2)
+    pins = [f for f in wow.eval(f"{PINS}.pinPool").values() if f.IsShown(f)]
+    marshal = next(p for p in pins if p.pin.ref == "npc:240")
+    marshal.GetScript(marshal, "OnEnter")(marshal)
+    card = f"{PINS}.miniCard"
+    top = wow.eval(f"select(5, {card}.rows[1]:GetPoint(1))")
+    height = wow.eval(f"{card}:GetHeight()")
+    assert wow.eval(f"{card}.nameLines") == 1
+    # the client measures the name at two lines: the lines move down a name's line, the card grows
+    wow.execute(f"{card}.name.GetStringHeight = function() return 30 end")
+    marshal.GetScript(marshal, "OnEnter")(marshal)
+    assert wow.eval(f"{card}.nameLines") == 2
+    assert wow.eval(f"select(5, {card}.rows[1]:GetPoint(1))") == top - 15
+    assert wow.eval(f"{card}:GetHeight()") == height + 15
+    assert wow.eval(f"{card}.name.maxLines") == wow.eval(f"{PINS}.NAME_LINES")
+    # never more than two
+    lines = f"{PINS}.CardLines({{ GetStringHeight = function() return %d end }}, 'x', 13, 2)"
+    assert wow.eval(lines % 60) == 2 and wow.eval(lines % 14) == 1
+    assert wow.errors == []
+
+
 def test_a_quest_signs_card_names_the_quest_its_chain_and_every_reward(wow: WowRuntime):
     """(R25.30): the quest name green and larger, the chain in grey, the
     rewards money first, then reputation, then every item; not "Available", the worth, the time."""

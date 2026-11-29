@@ -63,13 +63,16 @@ UI_TEXT = (
 )  # fmt: skip
 # the chat's ladder and a fresh card's edge (plan-chat-v3.md §9): stripes, ticks and edges,
 # graphics read at 3:1 on the window ground and a panel
-CHAT_MARKS = ("tier0", "tier1", "tier2", "tier3", "tier4", "tier5", "cardHot")
+CHAT_MARKS = ("tier0", "tier1", "tier2", "tier3", "tier4", "tier5", "cardHot", "chatNewRule")
 # the channels' colours (plan-chat-v3.md V25): a line's words in the chat, on the window ground,
 # a panel and a card in every theme (the chat draws in its own look, light ones too)
 CHAT_TEXT = (
     "chanWhisper", "chanBnet", "chanParty", "chanRaid", "chanWarning", "chanGuild", "chanOfficer",
     "chanSay", "chanYell", "chanEmote", "chanChannel", "chanLoot", "chanXp", "chanRep",
-    "chanSystem", "chanNpc",
+    "chanSystem", "chanNpc", "chanGm",
+    # the word rules' colours (ADR 0094, plan-chat-reboot.md §4): a rule's word marked in a line
+    "ruleAmber", "ruleRed", "ruleSlate", "ruleViolet", "ruleMoss", "ruleGold",
+    "chatNew",  # the board's "9 new"
 )  # fmt: skip
 TILES = (
     "tileGold", "tileRed", "tileTeal", "tileGreen",

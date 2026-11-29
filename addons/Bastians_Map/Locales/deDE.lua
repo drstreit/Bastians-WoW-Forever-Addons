@@ -17,6 +17,8 @@ ns.L:Register("deDE", {
   ["Auction House"] = "Auktionshaus",
   ["Inn"] = "Gasthaus",
   ["Flight master"] = "Flugmeister",
+  ["Alliance"] = "Allianz",
+  ["Horde"] = "Horde",
   ["Stable"] = "Stall",
   ["and %d more"] = "und %d weitere",
   ["City & dungeon map"] = "Stadt- & Dungeonkarte",

@@ -209,7 +209,18 @@ def node_objects(world: World) -> dict[object, str]:
     return dict(sorted(out.items()))
 
 
+def dungeon_announced(world: World) -> dict[object, list]:
+    """The raids Blizzard announced that the client has no instance of (data.md "Raid status"
+    RS5), by name: {1: [name, opens], ...}; `opens` an ISO date or None. From ForeverDB's
+    `/endgame` through `canon.merge_fdb_raid_status` (the report's rows without an id); empty
+    without the API's folder."""
+    lacking = [r for r in world.raid_status if r.get("id") is None]
+    rows = sorted(lacking, key=lambda r: str(r["name"]))
+    return {i: [r["name"], r.get("opens")] for i, r in enumerate(rows, 1)}
+
+
 BUILDERS: dict[str, Callable[[World], Index]] = {
+    "dungeon.announced": dungeon_announced,
     "area.toMap": area_to_map,
     "npc.byZone": lambda w: by_zone(w, "npc"),
     "object.byZone": lambda w: by_zone(w, "object"),

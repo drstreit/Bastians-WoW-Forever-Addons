@@ -140,9 +140,13 @@ local function newWedge(ring, i)
     ring:Highlight(self.index)
     if self.item and GameTooltip then
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      S.TipLine(GameTooltip, self.item.label or "", "tipText")
-      if self.item.tip then
-        S.TipLine(GameTooltip, self.item.tip, "tipDim", true)
+      if self.item.onTip then
+        self.item.onTip(GameTooltip) -- the item's own tooltip (a quest reward: the game's)
+      else
+        S.TipLine(GameTooltip, self.item.label or "", "tipText")
+        if self.item.tip then
+          S.TipLine(GameTooltip, self.item.tip, "tipDim", true)
+        end
       end
       GameTooltip:Show()
     end
@@ -155,7 +159,9 @@ local function newWedge(ring, i)
   return b
 end
 
--- Paints a wedge with its item: the kind tile and glyph, the label, dimmed when disabled.
+-- Paints a wedge with its item: the kind tile and glyph, the label, dimmed when disabled. An item:
+-- { label, tip, kind (a tile) or icon (a glyph) or texture (a picture in its own colours), sub,
+-- disabled, secure, onTip(tooltip) (its own tooltip in place of the label and tip) }.
 local function paint(ring, b, item)
   b.item = item
   if not item then
@@ -165,7 +171,14 @@ local function paint(ring, b, item)
   local size = ring.opts.bubble * 2
   b:SetSize(size, size)
   local tile = item.kind and B.UI.IconTexture(item.kind) or nil
-  if tile then
+  if item.texture then
+    -- a picture of its own (a quest reward's icon): drawn in its own colours, a little larger
+    b.tile:Hide()
+    b.glyph:SetTexture(item.texture)
+    b.glyph:SetSize(22, 22)
+    S.untint(b.glyph)
+    b.glyph:Show()
+  elseif tile then
     b.tile:SetTexture(tile)
     b.tile:SetSize(18, 18)
     b.tile:Show()
@@ -178,7 +191,7 @@ local function paint(ring, b, item)
     S.tint(b.glyph, S.C.text)
     b.glyph:Show()
   end
-  b.tinted = not tile -- a bare glyph takes the ink; a kind tile keeps its colours
+  b.tinted = not (tile or item.texture) -- a bare glyph takes the ink; a tile or picture keeps its colours
   b.label:SetText(item.label or "")
   b.sub:SetShown(item.sub and true or false)
   b:SetAlpha(item.disabled and 0.45 or 1)

@@ -5,6 +5,48 @@ local _, ns = ...
 -- Release-note trailers of the commits (ADR 0020), kept by hand where a sentence needs it.
 ns.NEWS = {
   {
+    id = "2.10.0:1",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "Bastian's Chat opens on a board of tiles for your places, people and channels beside one conversation, with an Inbox of what needs you; the earlier layouts stay behind /bchat decks and /bchat inbox.",
+  },
+  {
+    id = "2.10.0:2",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "Chat joins every channel the game offers, gathers offers and group posts from all channels and from other players of the suite into Trade and LFG with their age, and every tile has a right-click menu.",
+  },
+  {
+    id = "2.10.0:3",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "Chat keeps the public channels, the guild and your groups across sessions, so Trade shows and finds older offers with their age.",
+  },
+  {
+    id = "2.10.0:4",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "Chat joins only the game's own channels (General, Trade, LocalDefense, LookingForGroup, Services), leaves old leftover channels, and its channels window has a button in the chat window.",
+  },
+  {
+    id = "2.10.0:5",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "Bastian's Chat keeps the people you whisper, group and trade with for good and finds them again in a People window, by a word they said, their class, when and where you met them; a star puts them on the board.",
+  },
+  {
+    id = "2.10.0:6",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "Bastian's Chat shows channel notices in words (\"Changed Channel: ...\") instead of the client's tokens.",
+  },
+  {
+    id = "2.10.0:7",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = 'Bastian\'s Chat\'s LFG tile catches group posts in looser words in every language ("suche ne Grp", "need a group", "jemand Lust auf Todesminen?"), whatever language your client runs in.',
+  },
+  {
     id = "2.9.0:1",
     date = "2026-11-24",
     version = "2.9.0",

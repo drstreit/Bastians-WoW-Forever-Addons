@@ -5,6 +5,24 @@ local _, ns = ...
 -- Release-note trailers of the commits (ADR 0020), kept by hand where a sentence needs it.
 ns.NEWS = {
   {
+    id = "2.10.0:1",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = 'A trainer\'s card names the profession it teaches ("teaches Tailoring") instead of a number.',
+  },
+  {
+    id = "2.10.0:2",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = 'A dungeon without an attunement names its Attunement tab instead of showing "nil".',
+  },
+  {
+    id = "2.10.0:3",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "The quest data follows the newest ForeverDB and Everything Quests again, which puts some quest givers back in the right place.",
+  },
+  {
     id = "2.8.0:1",
     date = "2026-11-23",
     version = "2.8.0",

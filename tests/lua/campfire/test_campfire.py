@@ -393,6 +393,33 @@ def test_the_public_channel_is_off_until_switched_on_then_capped_and_blockable(w
     assert errors(wow) == []
 
 
+def test_resting_by_a_fire_joins_the_public_channel_and_a_minute_after_leaves(wow: WowRuntime):
+    """ADR 0095 decision 6 ("auto joined when I sit at a campfire - and left
+    when standing up"): with the switch off, the rest by a fire joins the channel; standing up
+    leaves it a minute later, unless the player sat down again."""
+    boot(wow)
+    wow.advance(20)
+    assert wow.eval("Mock.channels.BastiansCamp") is None
+    now = wow.eval("GetTime()")
+    sitting = (
+        f"{{ {{ spellId = {NEARBY} }}, {{ spellId = {RESTING}, expirationTime = {now + 60} }} }}"
+    )
+    auras(wow, sitting)
+    assert wow.eval("Mock.channels.BastiansCamp") is not None
+    assert wow.eval(f"{PUBLIC}.Resting()") is True
+    auras(wow, f"{{ {{ spellId = {NEARBY} }} }}")  # stood up
+    wow.advance(30)
+    assert wow.eval("Mock.channels.BastiansCamp") is not None  # the minute's grace
+    auras(wow, sitting)  # sat down again within the minute: stays
+    wow.advance(40)
+    assert wow.eval("Mock.channels.BastiansCamp") is not None
+    auras(wow, f"{{ {{ spellId = {NEARBY} }} }}")
+    wow.advance(61)
+    assert wow.eval("Mock.channels.BastiansCamp") is None
+    assert wow.eval(f"{PUBLIC}.Resting()") is False
+    assert errors(wow) == []
+
+
 def test_a_camp_posted_in_chat_becomes_a_faded_pin(wow: WowRuntime):
     boot(wow)
     wow.fire("CHAT_MSG_SAY", "camp here |Hworldmap:1429:5000:5000|h[Map Pin]|h", "Grimtok")
@@ -580,12 +607,23 @@ def test_the_foot_icon_places_what_the_camp_lacks_and_goes_away(wow: WowRuntime)
     assert attr(wow, foot, "useOnKeyDown") is False  # hears the release only, so it acts on it
     assert attr(wow, foot, "type1") == "item"
     assert attr(wow, foot, "item") == f"item:{FIRST_AID}"
+    # every offer its own icon, side by side ("only get one option here
+    # on screen"); the second stands right of the first, each a click to use
+    second = f"{OFFER}.Feet()[2]"
+    assert wow.eval(f"{second}:IsShown()") is True
+    assert attr(wow, second, "type1") == "item"
+    assert attr(wow, second, "item") == f"item:{LODESTONE}"
+    assert wow.eval(f"{second}:GetName()") == "BastiansCampfireFoot2"
+    x1 = wow.eval(f"select(4, {foot}:GetPoint(1))")
+    x2 = wow.eval(f"select(4, {second}:GetPoint(1))")
+    assert x2 > x1
     wow.execute(f"local b = {foot} ; b:GetScript('PostClick')(b, 'RightButton')")
-    assert attr(wow, foot, "item") == f"item:{LODESTONE}"
+    assert attr(wow, foot, "item") == f"item:{FIRST_AID}"  # the right click changes nothing now
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 1307254)  # the Lodestone is placed
     wow.advance(1)
     wow.run_frames(3)
     assert wow.eval(f"{foot}:IsShown()") is False  # one per player and camp
+    assert wow.eval(f"{second}:IsShown()") is False
     auras(wow, "{}")
     near(wow)
     assert wow.eval(f"{foot}:IsShown()") is True  # away and back: another camp
@@ -620,8 +658,8 @@ def test_the_violet_dust_follows_the_features_while_it_can_be_thrown(wow: WowRun
     assert attr(wow, foot, "item") is None
     carry(wow, FIRST_AID)
     assert attr(wow, foot, "item") == f"item:{FIRST_AID}"  # the feature first
-    wow.execute(f"local b = {foot} ; b:GetScript('PostClick')(b, 'RightButton')")
-    assert attr(wow, foot, "toy") == VIOLET_TOY
+    assert attr(wow, f"{OFFER}.Feet()[2]", "toy") == VIOLET_TOY  # the dust beside it
+    assert attr(wow, f"{OFFER}.Feet()[2]", "type1") == "toy"
     wow.execute(f"Mock.bags[{FIRST_AID}] = 0")
     carry(wow)
     near(wow, f"{{ spellId = {VIOLET_AURA} }}")

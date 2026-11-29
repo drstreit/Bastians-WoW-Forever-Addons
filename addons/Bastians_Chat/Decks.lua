@@ -998,7 +998,7 @@ end
 -- for another layout.
 function Decks.TakeHead(W, on)
   if not on then
-    W.win.title:Show()
+    S.showPart(W.win.title, not W.win.gameFramed) -- in the game's frame the strip carries the name
     if panes.know then
       panes.know.strip:Hide()
       panes.talk.strip:Hide()
@@ -2563,6 +2563,7 @@ function Decks.DeckWindow(deck)
     db = s.windows[deck],
     escape = false,
     strata = "LOW",
+    dodge = false, -- a part of the chat: it stays when a game panel opens (View.lua's window)
     onResize = function()
       if Decks.Settings().out[deck] and shown() then
         Decks.Layout()

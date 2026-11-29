@@ -199,7 +199,7 @@ ns.L:Register("ptBR", {
   ["Right click: share the fire"] = "Clique direito: compartilhar a fogueira",
   ["Shift-click: hide until something changes"] = "Shift-clique: ocultar até algo mudar",
   ["Drag: move"] = "Arrastar: mover",
-  ["Click: use it. Right click: the next one."] = "Clique: usar. Clique direito: o próximo.",
+  ["Click: use it."] = "Clique: usar.",
   ["Click: light a fire. Right click: the next kit. Drag: move."] = "Clique: acender uma fogueira. Clique direito: próximo kit. Arrastar: mover.",
   ["Does not stack with your %s."] = "Não acumula com seu %s.",
   ["Sit again for a minute afterwards to get its buff."] = "Depois, sente-se de novo por um minuto para receber o efeito.",

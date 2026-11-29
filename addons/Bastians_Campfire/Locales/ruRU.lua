@@ -201,7 +201,7 @@ ns.L:Register("ruRU", {
   ["Right click: share the fire"] = "Правый клик: поделиться костром",
   ["Shift-click: hide until something changes"] = "Shift-клик: скрыть, пока что-нибудь не изменится",
   ["Drag: move"] = "Перетащить: переместить",
-  ["Click: use it. Right click: the next one."] = "Клик: использовать. Правый клик: следующий.",
+  ["Click: use it."] = "Клик: использовать.",
   ["Click: light a fire. Right click: the next kit. Drag: move."] = "Клик: развести костёр. Правый клик: следующий набор. Перетащить: переместить.",
   ["Does not stack with your %s."] = "Не суммируется с вашим эффектом «%s».",
   ["Sit again for a minute afterwards to get its buff."] = "Затем посидите ещё минуту, чтобы получить эффект.",

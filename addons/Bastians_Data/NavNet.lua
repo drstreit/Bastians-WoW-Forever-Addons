@@ -26,6 +26,10 @@ Net.JOIN_Z_WEIGHT = 3 -- a yard of height counts as three on the ground when a p
 Net.CACHE_LOCAL = 24 -- clusters whose local level stays decoded between searches
 Net.CACHE_REGION = 160 -- clusters whose region level and links stay decoded
 Net.AVOID_FACTOR = 20 -- the safe profile's weight of a deadly way (route.md "Route options")
+-- A yard of road costs this much of a yard across country in the search: a route keeps to a road up
+-- to a third longer than the line across ("road should get some weights
+-- advantage"; the build's ROAD_BONUS is the same). Only the cost: the times stay real seconds.
+Net.ROAD_WEIGHT = 0.75
 Net.SAFE_RING = 0 -- clusters around the fastest route the safe search opens besides its own
 
 -- --- decoding -------------------------------------------------------------------------------
@@ -416,6 +420,11 @@ function Net.Search(net, seeds, opts)
   local penalty = noswim and (Net.NOSWIM_FACTOR - 1) / ss or 0
   local safe = opts.safe
   local lvl, side = safe and safe.level, safe and safe.faction
+  local roadSave = (1 - Net.ROAD_WEIGHT) / gs -- the cost a yard of road saves, at ground speed
+  -- the yards of a way on road (never more than it has on the ground)
+  local function roadOf(len, road, swim, indoor)
+    return min(road or 0, max(len - (swim or 0) - (indoor or 0), 0))
+  end
   local function weight(danger, flags)
     if not safe or not (danger or (flags and flags ~= "")) then
       return 1
@@ -456,8 +465,8 @@ function Net.Search(net, seeds, opts)
     best[n], secs[n] = s, s
     push(hk, hn, s + h(n), n)
   end
-  local function try(n, k, b, step, swim, kind, key, idx, factor)
-    local nk = k + step * (factor or 1) + (swim or 0) * penalty
+  local function try(n, k, b, step, swim, kind, key, idx, factor, road)
+    local nk = k + (step - (road or 0) * roadSave) * (factor or 1) + (swim or 0) * penalty
     local old = best[b]
     if not old or nk < old - 1e-9 then
       best[b], secs[b] = nk, secs[n] + step
@@ -498,7 +507,8 @@ function Net.Search(net, seeds, opts)
             local i = abs(s)
             local b = s > 0 and w.b[i] or w.a[i]
             local step = secondsOf(w.len[i], w.swim[i], w.indoor[i], gs, is, ss)
-            try(n, k, b, step, w.swim[i], "w", key, s, weight(w.danger[i], w.flags[i]))
+            local road = roadOf(w.len[i], w.road[i], w.swim[i], w.indoor[i])
+            try(n, k, b, step, w.swim[i], "w", key, s, weight(w.danger[i], w.flags[i]), road)
           end
         end
       end
@@ -520,14 +530,16 @@ function Net.Search(net, seeds, opts)
                 "r",
                 key,
                 i,
-                weight(r.danger[i], r.flags[i])
+                weight(r.danger[i], r.flags[i]),
+                roadOf(r.len[i], r.road[i], r.swim[i], r.indoor[i])
               )
             end
           end
           local l = r.l
           for _, i in ipairs(r.lfrom[n] or {}) do
             local step = secondsOf(l.len[i], l.swim[i], l.indoor[i], gs, is, ss)
-            try(n, k, l.b[i], step, l.swim[i], "l", key, i, weight(l.danger[i], l.flags[i]))
+            local road = roadOf(l.len[i], l.road[i], l.swim[i], l.indoor[i])
+            try(n, k, l.b[i], step, l.swim[i], "l", key, i, weight(l.danger[i], l.flags[i]), road)
           end
         end
       end
@@ -686,9 +698,11 @@ function Net.Route(net, from, to, opts)
 end
 
 -- The fastest way to move among the extra edges (yards over seconds; a jump such as the hearth or
--- a portal is infinitely fast) and the ground speed: the A* heuristic's speed.
+-- a portal is infinitely fast) and the ground speed: the A* heuristic's speed. A road's yard costs
+-- ROAD_WEIGHT of the ground's, so the ground counts that much faster (the heuristic stays below
+-- every cost).
 function Net.Fastest(extra, ground)
-  local v = ground or Net.RUN_SPEED
+  local v = (ground or Net.RUN_SPEED) / Net.ROAD_WEIGHT
   for _, list in pairs(extra or {}) do
     for _, e in ipairs(list) do
       if e.jump or not e.len then

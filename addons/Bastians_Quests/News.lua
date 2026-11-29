@@ -5,6 +5,18 @@ local _, ns = ...
 -- Release-note trailers of the commits (ADR 0020), kept by hand where a sentence needs it.
 ns.NEWS = {
   {
+    id = "2.10.0:1",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "The map's \"Quests to take\" also shows the quests the game itself offers where Bastian's data has no quest giver.",
+  },
+  {
+    id = "2.10.0:2",
+    date = "2026-11-28",
+    version = "2.10.0",
+    text = "Skyborne characters see their faction's quests again, on the map, in the quest lists and in the recommendations.",
+  },
+  {
     id = "2.9.0:1",
     date = "2026-11-24",
     version = "2.9.0",
