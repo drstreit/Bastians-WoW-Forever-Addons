@@ -588,6 +588,8 @@ function Layers.Reveal(ref)
   end
 end
 
+local nodeQuery = poiQuery({ "node", "object" }, { "gather" }, "herb", 35) -- every spawn, built once
+
 -- The layers, in the order of the bar (map.md's table). a layer that
 -- vanishes when zooming out confuses, so they start low and cluster there.
 Layers.DEFS = {
@@ -654,8 +656,12 @@ Layers.DEFS = {
     on = false,
     min = 2,
     -- every spawn is for the big map: the minimap shows what the game's tracking really finds
-    --
-    query = bigMapOnly(poiQuery({ "node", "object" }, { "gather" }, "herb", 35)),
+    --; the nodes the
+    -- account gathered stand out, and one the data lacks gets its own pin (Finds.lua, 29.11.2026)
+    query = bigMapOnly(function(view)
+      local pins = nodeQuery(view)
+      return ns.Finds and ns.Finds.ForView(pins, view, "herb") or pins
+    end),
   },
   {
     id = "map.monsters",

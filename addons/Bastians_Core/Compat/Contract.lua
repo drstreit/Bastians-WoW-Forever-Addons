@@ -127,6 +127,9 @@ Compat.CONTRACT = {
     .. " log quest on that map (C_QuestLog.GetNextWaypointForMap), nil without one",
   GetQuestsOnMap = "uiMapID -> array of { questID, x, y } (map fractions), possibly empty ; the"
     .. " client's quest POIs of the map (C_QuestLog.GetQuestsOnMap), empty without the API",
+  QuestAreaLines = "questID, indexes -> { title, lines } or nil ; a quest area's card as the game's"
+    .. " world map writes it: the open objectives, the area's own (`indexes` from the blob frame's"
+    .. " GetTooltipIndex) when it names as many as the quest has; nil for a quest not in the log",
   GetAvailableQuests = "uiMapID -> array of { questID, x, y, name } (map fractions), possibly empty ; the"
     .. " quests the client offers on the map (C_QuestLine.GetAvailableQuestLines), asks for them when empty",
   GetNumMerchantItems = "-> number",

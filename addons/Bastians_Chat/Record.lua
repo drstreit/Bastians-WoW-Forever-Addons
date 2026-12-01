@@ -175,6 +175,7 @@ function Record.Build(line)
     reason = line.reason,
     dim = line.dim,
     shared = line.shared, -- passed on by a player of the suite: { by, zone } (ADR 0095)
+    info = line.info, -- a screen message of the game taken in as a line (a quest's progress, CR5)
   }
   -- the client sends 0 as the Battle.net id of every line that is not a Battle.net one
   local bn = type(line.bnID) == "number" and line.bnID > 0 and line.bnID or nil

@@ -5,6 +5,30 @@ local _, ns = ...
 -- Release-note trailers of the commits (ADR 0020), kept by hand where a sentence needs it.
 ns.NEWS = {
   {
+    id = "2.11.0:1",
+    date = "2026-12-01",
+    version = "2.11.0",
+    text = 'Chat has word rules: words or short phrases you choose are marked in their colour in every line, can have a tile of their own on the board, send their hits to the Inbox and ring. A right click on a chat line watches a word, the board\'s "+" tile makes a rule, and /bchat rules edits them all.',
+  },
+  {
+    id = "2.11.0:2",
+    date = "2026-12-01",
+    version = "2.11.0",
+    text = "Chat has alarms: a whisper, a request, a channel or a word rule of your choice raises a Notice or an Alarm with a banner over the lines, a glowing tile, a round button by your action bars, a sound and, for an Alarm, the flashing taskbar. A Game Master's whisper is always an Alarm. /bchat alarms sets the levels.",
+  },
+  {
+    id = "2.11.0:3",
+    date = "2026-12-01",
+    version = "2.11.0",
+    text = "Chat's Game view names each line's kind (loot, money, fight, quest, experience, system, NPC, addon), keeps one kind with the chips in its head, sums up this session under the head and shows your quest progress as lines; Trade and LFG can show their posts as cards, and a channel's tile holds still when you change zones.",
+  },
+  {
+    id = "2.11.0:4",
+    date = "2026-12-01",
+    version = "2.11.0",
+    text = "Chat: Ctrl+click puts several tiles into one view and a star keeps that mix as a tile; any tile can stand in a window of its own; a tile can be muted for a while and moved; a line is copied with its sender and time or forwarded, and six keys can be bound.",
+  },
+  {
     id = "2.10.0:1",
     date = "2026-11-28",
     version = "2.10.0",

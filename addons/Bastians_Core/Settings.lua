@@ -389,6 +389,14 @@ B.APPS = {
     module = "Chat",
     slash = "/bchat",
     icon = "app_chat",
+    keys = { -- its Bindings.xml (the alarm's "Got it", CR4; the board's keys, CR6)
+      "BASTIANS_CHAT_GOT_IT",
+      "BASTIANS_CHAT_INBOX",
+      "BASTIANS_CHAT_NEXT",
+      "BASTIANS_CHAT_PEOPLE",
+      "BASTIANS_CHAT_FIND",
+      "BASTIANS_CHAT_BOARD",
+    },
     about = L["The whole chat in one window: places on the left (your people, the streams, your saved searches), plain-word filters, a spam filter, long texts and copying. New: off until you try it."], -- luacheck: ignore 631 (a locale key stays one literal)
     does = {
       L["The whole chat in one window, each place in its form"],

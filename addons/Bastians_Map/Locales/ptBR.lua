@@ -285,4 +285,11 @@ ns.L:Register("ptBR", {
   ["Zeppelin to %s"] = "Zepelim para %s",
   ["Tram to %s"] = "Bonde para %s",
   ["Portal to %s"] = "Portal para %s",
+  -- QuestAreas.lua, Finds.lua
+  ["Quest info"] = "Informações de missão",
+  ["Gathered here by you: %d"] = "Coletado aqui por você: %d",
+  ["Last gathered %s"] = "Última coleta %s",
+  ["How strong the blue quest areas are (100 is the game's own blue)"] = "Intensidade das áreas de missão azuis (100 é o azul do jogo)",
+  ["Quest info: the blue quest areas show on Bastian's minimap styles with the square shape only."] = "Info de missões: as áreas de missão azuis só aparecem nos estilos de minimapa do Bastian com a forma quadrada.",
+  ["The game's own quest areas on the minimap come back with the next /reload."] = "As áreas de missão do próprio jogo no minimapa voltam com o próximo /reload.",
 })

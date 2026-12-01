@@ -916,6 +916,36 @@ function Compat.PlaySound(name)
   return false
 end
 
+-- The taskbar's flash while the game is in the background (an Alarm, chat.md "Alarms").
+-- FlashClientIcon is in Forever's API; that it flashes is assumed (forever-api.md X23).
+function Compat.Flash()
+  local flash = fn("FlashClientIcon")
+  if flash then
+    pcall(flash)
+    return true
+  end
+  return false
+end
+
+-- A console variable as the client holds it (a text), nil where it does not tell; and set.
+function Compat.CVar(name)
+  local get = fn("C_CVar.GetCVar") or fn("GetCVar")
+  if not get then
+    return nil
+  end
+  local ok, v = pcall(get, name)
+  v = ok and Compat.Plain(v) or nil
+  return v ~= nil and tostring(v) or nil
+end
+
+function Compat.SetCVar(name, value)
+  local set = fn("C_CVar.SetCVar") or fn("SetCVar")
+  if not set then
+    return false
+  end
+  return (pcall(set, name, value))
+end
+
 -- Names in class colours in every player chat type (the client's own per-type setting).
 Compat.CLASS_COLOR_TYPES = {
   "SAY",

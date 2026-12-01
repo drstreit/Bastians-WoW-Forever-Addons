@@ -98,6 +98,10 @@ def test_layers_show_givers_by_status_hand_ins_and_objectives(wow: WowRuntime):
     assert list(turnin) == ["npc:240"]
     assert turnin["npc:240"].complete is True  # 62 is complete: the large "?" (ADR 0053)
     assert turnin["npc:240"].size == 30 and turnin["npc:240"].color is None
+    # always to be seen: never in a cluster, above the other pins,
+    # from the widest view on
+    assert turnin["npc:240"].cluster is False and turnin["npc:240"].top is True
+    assert wow.eval("Bastians:GetMapLayer('quests.turnin').minLevel") == 0
     # the game's mark in gold, not the tile
     assert turnin["npc:240"].icon == wow.eval("Bastians.UI.GLYPH_PATHS.questActive")
     assert turnin["npc:240"].label == "Marshal Dughan"
@@ -120,6 +124,10 @@ def test_layers_show_givers_by_status_hand_ins_and_objectives(wow: WowRuntime):
     assert list(available) == ["npc:240"] and available["npc:240"].status == "available"
     assert pins(wow, "quests.soon") == {}
     assert pins(wow, "quests.turnin")["npc:240"].complete is False  # only 176 left, not complete
+    # an open quest's hand-in merges as every pin does (Forever 01.12.2026: alone, it lay under
+    # the disc of the pins around it)
+    assert pins(wow, "quests.turnin")["npc:240"].cluster is True
+    assert pins(wow, "quests.turnin")["npc:240"].top is None
     assert sorted(set(wow.g.layers.values())) == [
         "quests.available",
         "quests.objectives",

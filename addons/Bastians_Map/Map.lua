@@ -55,6 +55,8 @@ Map.onDisable = {} -- fn() at every disable
 Map.onLayerChanged = {} -- fn() when a layer changed or was registered (Pins holds the bus handler)
 Map.onFocus = {} -- fn(ref, ctx) on BASTIANS_ENTITY_FOCUSED (one bus handler for all; ref nil: cleared)
 Map.onSuiteHidden = {} -- fn(hidden) on BASTIANS_SUITE_HIDDEN, the key ticked for the Map (one handler)
+Map.onClick = {} -- fn(sx, sy) -> true when it took a single left click on the map (the quest areas)
+Map.onShow = {} -- fn() when the window shows, before the view is drawn (the quest areas)
 
 local function db()
   return mod.db.profile
@@ -401,6 +403,12 @@ local function onMouseUp(_, button)
       Map.ZoomAt(sx, sy, 1)
     else
       lastClick.at, lastClick.x, lastClick.y = now, sx, sy
+      for _, fn in ipairs(Map.onClick) do
+        if fn(sx, sy) then
+          lastClick.at = -1 -- taken (an area's quest opened): no double click follows
+          break
+        end
+      end
     end
   elseif button == "RightButton" and Map.OnRightClick then
     Map.OnRightClick(Map.CursorPos())
@@ -555,6 +563,9 @@ local function build()
     db = db().window,
     onShow = function()
       clip:SetScript("OnUpdate", onUpdate)
+      for _, fn in ipairs(Map.onShow) do
+        fn()
+      end
       Map.FollowPlayer() -- opens on the player, not a frame later
       Map.ViewChanged()
     end,
@@ -958,6 +969,7 @@ mod = B:NewModule("Map", {
       miniBorder = true, -- the frame around the view
       miniWarned = false, -- the warning before the first of our styles was shown and accepted
       miniTracked = true, -- the game's tracking dots read back onto our styles (Tracked.lua)
+      questAreaStrength = 60, -- the blue of the layer "Quest info", percent of the game's own
       buttonBox = {},
     },
     global = { characters = {} }, -- the last place of every character of the account (R26.16)
@@ -984,6 +996,15 @@ mod = B:NewModule("Map", {
       end,
     },
     { type = "toggle", key = "overviewArt", label = L["Overview textures from Bastian's Map Art"] },
+    { type = "header", label = L["Quest info"] },
+    {
+      type = "range",
+      key = "questAreaStrength", -- QuestAreas.lua: the map and the minimap
+      label = L["How strong the blue quest areas are (100 is the game's own blue)"],
+      min = 20,
+      max = 100,
+      step = 10,
+    },
     { type = "header", label = L["The game's map"] },
     {
       type = "toggle",
@@ -1096,6 +1117,12 @@ mod = B:NewModule("Map", {
           type = "note",
           text = function()
             return ns.Tracked.Note()
+          end,
+        },
+        {
+          type = "note",
+          text = function()
+            return ns.QuestAreas.MiniNote()
           end,
         },
       },

@@ -285,4 +285,11 @@ ns.L:Register("zhCN", {
   ["Zeppelin to %s"] = "前往%s的飞艇",
   ["Tram to %s"] = "前往%s的地铁",
   ["Portal to %s"] = "前往%s的传送门",
+  -- QuestAreas.lua, Finds.lua
+  ["Quest info"] = "任务信息",
+  ["Gathered here by you: %d"] = "你在此处采集过：%d 次",
+  ["Last gathered %s"] = "上次采集 %s",
+  ["How strong the blue quest areas are (100 is the game's own blue)"] = "蓝色任务区域的浓度（100 为游戏自身的蓝色）",
+  ["Quest info: the blue quest areas show on Bastian's minimap styles with the square shape only."] = "任务信息：蓝色任务区域仅在 Bastian 小地图样式的方形外观下显示。",
+  ["The game's own quest areas on the minimap come back with the next /reload."] = "小地图上游戏自带的任务区域将在下次 /reload 后恢复。",
 })

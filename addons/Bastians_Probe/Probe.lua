@@ -5676,6 +5676,14 @@ W2.chatreboot = (function()
         barRun.find = counts
       end
     end
+    -- X38 to X41 (CR6): what the player did with the board's Ctrl+clicks, drags, keys and
+    -- forwards this session, counts only (Board.UseCounts)
+    if board and type(board.UseCounts) == "function" then
+      local ok, counts = pcall(board.UseCounts)
+      if ok and type(counts) == "table" then
+        barRun.use = counts
+      end
+    end
     return t, board
   end
 
@@ -6035,6 +6043,9 @@ local function command(msg)
     for _, line in ipairs(HELP) do
       say(line)
     end
+    for _, line in ipairs(ns.Probe.help) do -- the probe's other files (Blob.lua)
+      say(line)
+    end
     return
   end
   if cmd == "status" then
@@ -6045,6 +6056,9 @@ local function command(msg)
     end
     if mini then
       mini:Hide()
+    end
+    for _, fn in ipairs(ns.Probe.onHide) do
+      pcall(fn)
     end
     return
   elseif cmd == "reset" then
@@ -6127,6 +6141,12 @@ local function command(msg)
     end,
   }
   local fn = probes[cmd]
+  local other = ns.Probe.commands[cmd] -- a command of the probe's other files (Blob.lua)
+  if not fn and other then
+    fn = function()
+      other(arg)
+    end
+  end
   if not fn then
     say("unknown command '%s', see /bprobe help", cmd)
     return
@@ -6379,6 +6399,12 @@ events:SetScript("OnEvent", function(_, event, arg1)
       W2.chatreboot.bars() -- the game's bar and Chat's find line, counted at every login (X27, X28)
       W2.chatreboot.channels() -- the channels and their lines, counted at every login (X29 to X31)
     end
+    for _, fn in ipairs(ns.Probe.onLogin) do -- the probe's other files (Blob.lua)
+      local ok, err = pcall(fn)
+      if not ok then
+        say("login step failed: %s", tostring(err))
+      end
+    end
   elseif event == "PLAYER_REGEN_ENABLED" then
     events:UnregisterEvent("PLAYER_REGEN_ENABLED")
     runAuto()
@@ -6415,4 +6441,23 @@ end)
 SLASH_BASTIANSPROBE1 = "/bprobe"
 SlashCmdList.BASTIANSPROBE = command
 
-ns.Probe = { version = VERSION }
+-- For the probe's other files (Blob.lua, loaded after this one): the helpers, and their commands,
+-- help lines and steps at the login and on /bprobe hide.
+ns.Probe = {
+  version = VERSION,
+  say = say,
+  try = try,
+  tryMethod = tryMethod,
+  now = now,
+  clean = clean,
+  db = function()
+    return db
+  end,
+  busy = function()
+    return running
+  end,
+  commands = {},
+  help = {},
+  onLogin = {},
+  onHide = {},
+}

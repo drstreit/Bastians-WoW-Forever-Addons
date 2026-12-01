@@ -285,4 +285,11 @@ ns.L:Register("koKR", {
   ["Zeppelin to %s"] = "%s행 비행선",
   ["Tram to %s"] = "%s행 지하철",
   ["Portal to %s"] = "%s행 차원문",
+  -- QuestAreas.lua, Finds.lua
+  ["Quest info"] = "퀘스트 정보",
+  ["Gathered here by you: %d"] = "내가 여기서 채집한 횟수: %d",
+  ["Last gathered %s"] = "마지막 채집 %s",
+  ["How strong the blue quest areas are (100 is the game's own blue)"] = "파란 퀘스트 지역의 진하기 (100은 게임의 파란색)",
+  ["Quest info: the blue quest areas show on Bastian's minimap styles with the square shape only."] = "퀘스트 정보: 파란 퀘스트 지역은 Bastian 미니맵 스타일에서 사각형 모양일 때만 표시됩니다.",
+  ["The game's own quest areas on the minimap come back with the next /reload."] = "미니맵의 게임 자체 퀘스트 지역은 다음 /reload 후에 다시 나타납니다.",
 })

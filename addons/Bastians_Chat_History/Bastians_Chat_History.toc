@@ -21,7 +21,7 @@
 ## Notes-ruRU: Строки Bastian's Chat между сеансами: десять тысяч последних из общих каналов, гильдия, рейды и группы. Без логики.
 ## Notes-ptBR: As linhas do Bastian's Chat entre sessões: as dez mil mais recentes dos canais públicos, a guilda, as raides e os grupos. Sem lógica.
 ## Author: Bastian
-## Version: 2.10.0
+## Version: 2.11.0
 ## X-License: GPL-3.0
 ## Group: Bastians_Chat
 ## Dependencies: Bastians_Chat

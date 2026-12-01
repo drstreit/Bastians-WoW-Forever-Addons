@@ -5,6 +5,18 @@ local _, ns = ...
 -- Release-note trailers of the commits (ADR 0020), kept by hand where a sentence needs it.
 ns.NEWS = {
   {
+    id = "2.11.0:1",
+    date = "2026-12-01",
+    version = "2.11.0",
+    text = "A finished quest's question mark shows on Bastian's map at every zoom and is no longer hidden in a group of pins.",
+  },
+  {
+    id = "2.11.0:2",
+    date = "2026-12-01",
+    version = "2.11.0",
+    text = "My quests has no title row any more, and its lock is a small symbol beside the options.",
+  },
+  {
     id = "2.10.0:1",
     date = "2026-11-28",
     version = "2.10.0",
@@ -171,17 +183,5 @@ ns.NEWS = {
     date = "2026-11-24",
     version = "2.9.0",
     text = "The Notes window wears the suite's one look: New list, Import and Share in its head, the chosen list with Rename and Remove in a foot.",
-  },
-  {
-    id = "2.9.0:11",
-    date = "2026-11-24",
-    version = "2.9.0",
-    text = "Icons without a label (the map's layer icons, a window's options and close) show their name the moment the mouse is on them, even with button tips switched off.",
-  },
-  {
-    id = "2.9.0:12",
-    date = "2026-11-24",
-    version = "2.9.0",
-    text = "Bastian's Book: on the Atlas a rare is its round portrait, a moment after its zone is opened for the first time.",
   },
 }

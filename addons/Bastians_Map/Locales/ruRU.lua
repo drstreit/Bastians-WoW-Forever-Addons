@@ -283,4 +283,11 @@ ns.L:Register("ruRU", {
   ["Zeppelin to %s"] = "Дирижабль до %s",
   ["Tram to %s"] = "Подземка до %s",
   ["Portal to %s"] = "Портал в %s",
+  -- QuestAreas.lua, Finds.lua
+  ["Quest info"] = "Сведения о заданиях",
+  ["Gathered here by you: %d"] = "Собрано вами здесь: %d",
+  ["Last gathered %s"] = "Последний сбор %s",
+  ["How strong the blue quest areas are (100 is the game's own blue)"] = "Насыщенность синих зон заданий (100 - синий цвет игры)",
+  ["Quest info: the blue quest areas show on Bastian's minimap styles with the square shape only."] = "Информация о заданиях: синие зоны заданий показываются в стилях мини-карты Bastian только при квадратной форме.",
+  ["The game's own quest areas on the minimap come back with the next /reload."] = "Собственные зоны заданий игры на мини-карте вернутся после следующего /reload.",
 })

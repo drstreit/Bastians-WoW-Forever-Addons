@@ -550,6 +550,16 @@ ns.L:Register("zhTW", {
   ["Click: its page, to switch it on."] = "點擊：打開其頁面以開啟。",
 
   -- What's new (ADR 0021, LG5): the release notes, keyed by their English text
+  ["The quest data follows ForeverDB's newest quest list again after a night on hold."] = "任務資料在暫停一晚後重新跟隨 ForeverDB 最新的任務清單。",
+  ["Bastian's minimap no longer shows a blue hatched circle around your character."] = "巴斯蒂安的小地圖不再在你的角色周圍顯示藍色斜線圓圈。",
+  ['Chat has word rules: words or short phrases you choose are marked in their colour in every line, can have a tile of their own on the board, send their hits to the Inbox and ring. A right click on a chat line watches a word, the board\'s "+" tile makes a rule, and /bchat rules edits them all.'] = "聊天有了詞語規則：你選擇的詞語或短語會在每一行中以各自的顏色標出，可以在面板上擁有自己的方塊，把命中的訊息送到收件匣並發出提示音。右鍵點擊聊天行可關注一個詞，面板上的「+」方塊可新增規則，/bchat rules 可編輯全部規則。",
+  ["Chat has alarms: a whisper, a request, a channel or a word rule of your choice raises a Notice or an Alarm with a banner over the lines, a glowing tile, a round button by your action bars, a sound and, for an Alarm, the flashing taskbar. A Game Master's whisper is always an Alarm. /bchat alarms sets the levels."] = "聊天有了警報：密語、請求、頻道或你選擇的詞語規則會觸發提醒或警報，帶有訊息上方的橫幅、發光的方塊、快捷列旁的圓形按鈕、提示音，警報時工作列還會閃爍。遊戲管理員的密語始終是警報。/bchat alarms 可設定級別。",
+  ["Bastian's map has a layer \"Quest info\" with the game's own quest areas, and the resource layer marks the herbs and ore you gathered."] = "巴斯蒂安的地圖新增「任務資訊」圖層，顯示遊戲本身的任務區域；資源圖層會標出你採集過的草藥和礦石。",
+  ["Chat's Game view names each line's kind (loot, money, fight, quest, experience, system, NPC, addon), keeps one kind with the chips in its head, sums up this session under the head and shows your quest progress as lines; Trade and LFG can show their posts as cards, and a channel's tile holds still when you change zones."] = "聊天的「遊戲」檢視會標明每行的類別（拾取、金錢、戰鬥、任務、經驗、系統、NPC、插件），可用標題中的篩選鈕只保留一類，在標題下彙總本次遊戲，並以訊息行顯示你的任務進度；交易和組隊可以把貼文顯示為卡片，切換區域時頻道的方塊保持不動。",
+  ["Chat: Ctrl+click puts several tiles into one view and a star keeps that mix as a tile; any tile can stand in a window of its own; a tile can be muted for a while and moved; a line is copied with its sender and time or forwarded, and six keys can be bound."] = "聊天：按住 Ctrl 點擊可把多個方塊合併到一個檢視，星號可把這個組合儲存為方塊；任何方塊都可以放進獨立視窗；方塊可以暫時靜音和移動；訊息行可連同發送者和時間一起複製或轉發，並可綁定六個按鍵。",
+  ["A finished quest's question mark shows on Bastian's map at every zoom and is no longer hidden in a group of pins."] = "已完成任務的問號在巴斯蒂安的地圖上任何縮放級別都會顯示，不再被藏進一組標記裡。",
+  ["The blue quest areas now show on Bastian's minimap too (square shape, Bastian's styles) at every zoom, and a slider in the Map's settings sets how strong the blue is."] = "藍色任務區域現在也會顯示在巴斯蒂安的小地圖上（方形外觀、巴斯蒂安的樣式），任何縮放級別都可見；地圖設定中的滑桿可調整藍色的濃度。",
+  ["My quests has no title row any more, and its lock is a small symbol beside the options."] = "「我的任務」不再有標題列，鎖定變成了選項旁的小圖示。",
   ["The map draws the other faction's flight masters, innkeepers and boats in red and names their faction when you hover them."] = "地圖將另一陣營的飛行管理員、旅店老闆和船隻畫成紅色，滑鼠懸停時顯示其陣營。",
   ["The Orbiter keeps a quest you pick from an NPC's list open, so handing in and accepting work with one click again."] = "環行器會保持你從NPC清單中選擇的任務開啟，交付和接受任務再次只需一次點擊。",
   ["The Orbiter no longer drops back to its start when you pick a quest from an NPC who also sells or trains."] = "從同時販售物品或訓練技能的NPC處選擇任務時，環行器不再跳回開頭。",

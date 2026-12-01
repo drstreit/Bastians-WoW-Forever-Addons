@@ -76,6 +76,40 @@ def test_clustering_at_low_zoom_and_cluster_click_zooms_in(wow: WowRuntime):
     assert wow.errors == []
 
 
+def test_a_done_hand_in_is_never_merged_and_stands_on_top(wow: WowRuntime):
+    """ "make sure the questionmark to turn in quests is always visible on
+    all resolutions": below level 5 the "?" went into a cluster disc with the pins beside it."""
+    boot(wow)
+    wow.execute(
+        """
+        local m = Bastians:NewModule("Crowd", { addon = "Bastians_Map" })
+        Bastians:RegisterMapLayer(m, { id = "test.crowd", label = "Crowd", defaultOn = true, minLevel = 0,
+          query = function() -- two pins on Marshal Dughan's spot, the hand-in of the done quest 62
+            local _, wx, wy = Bastians.Coords.ToWorld(1429, 0.5, 0.5)
+            local d = Bastians:GetService("data"):Get("npc", 240)
+            local at = d and d.locations and d.locations[1]
+            if at then
+              _, wx, wy = Bastians.Coords.ToWorld(at[1], at[2], at[3])
+            end
+            return { { ref = "npc:54", wx = wx, wy = wy, priority = 90 }, { ref = "npc:198", wx = wx, wy = wy } }
+          end })
+        """
+    )
+    clip = wow.eval(f"{MAP_}.clip:GetFrameLevel()")
+    for level in (0, 1, 2, 3, 4, 5, 6):
+        wow.execute(f"{MAP_}.SetKeepCentred(false); {MAP_}.Fly(0, 0, 0, {level})")
+        wow.advance(0.2)
+        pins = shown(wow, "pinPool")
+        hand_in = [p for p in pins if not p.pin.isCluster and p.pin.ref == "npc:240"]
+        assert len(hand_in) == 1, level  # the "?" itself at every zoom
+        assert hand_in[0].pin.complete is True and hand_in[0].GetWidth(hand_in[0]) == 30
+        assert hand_in[0].GetFrameLevel(hand_in[0]) == clip + 3  # above pins and discs
+        others = [p for p in pins if p is not hand_in[0]]
+        assert all(p.GetFrameLevel(p) == clip + 2 for p in others), level
+    assert wow.eval(f"{PINS}.Arrow():GetParent():GetFrameLevel()") == clip + 4
+    assert wow.errors == []
+
+
 def test_labels_and_pin_clicks(wow: WowRuntime):
     boot(wow)
     wow.execute(

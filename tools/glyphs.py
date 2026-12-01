@@ -705,6 +705,16 @@ def _channels() -> Shape:  # every channel: a mast sending to both sides
     return union(top, mast, intersect(waves, sides, halfplane(0, 1, 37)))  # above y 37
 
 
+def _diamond() -> Shape:  # a word rule's mark before the word it took (Bastian's Chat, CR3)
+    return polygon([(32, 7), (57, 32), (32, 57), (7, 32)])
+
+
+def _bell() -> Shape:  # an alarm (Bastian's Chat, CR4): a bell, its knob and its clapper
+    dome = intersect(ellipse(32, 33, 16, 23), halfplane(0, 1, 33))
+    flare = polygon([(16, 32), (48, 32), (48, 40), (56, 48), (8, 48), (16, 40)])
+    return union(circle(32, 9.5, 3.8), dome, flare, circle(32, 54, 4.6))
+
+
 def _dock() -> Shape:  # two panes side by side
     return union(box(6, 12, 29, 52, 3), box(35, 12, 58, 52, 3))
 
@@ -1112,6 +1122,12 @@ def _chat_nearby() -> Shape:  # say, yell, emote: a speech bubble with three dot
     return cut(bubble, circle(20, 27, 4), circle(32, 27, 4), circle(44, 27, 4))
 
 
+def _chat_mix() -> Shape:  # two tiles, one over the other: places kept as one view (CR6)
+    back = cut(box(23, 8, 56, 41, 7), box(28, 13, 51, 36, 3))
+    front = box(8, 23, 41, 56, 7)
+    return union(cut(back, front, gap=3.5), front)
+
+
 def _star() -> Shape:  # a five-pointed star: a favourite (the board's pip, ADR 0094)
     return star(32, 34, 27, 11)
 
@@ -1248,6 +1264,8 @@ GLYPHS: dict[str, tuple[Callable[[], Shape], str]] = {
     "track": (_track, "track a quest"),
     "share": (_share, "share with the group"),
     "channels": (_channels, "every channel here and the player's own: join and leave"),
+    "diamond": (_diamond, "a word rule's mark in a chat line"),
+    "bell": (_bell, "an alarm of the chat: its banner"),
     "dock": (_dock, "dock two windows"),
     "undock": (_undock, "undock, own window"),
     "quiet": (_quiet, "quiet a tab"),
@@ -1309,6 +1327,7 @@ GLYPHS: dict[str, tuple[Callable[[], Shape], str]] = {
     "chat_lfg": (_invite, "the chat's LFG"),
     "chat_services": (_repair, "the chat's Services"),
     "chat_plus": (_plus, "the chat's +: a new word rule"),
+    "chat_mix": (_chat_mix, "the chat's mixed view: several places kept as one tile"),
     "star": (_star, "a favourite: the star on a person's tile"),
     "sidebar": (_sidebar, "the chat's board shown or hidden (its head's first button)"),
     "chevron": (_chevron, "a menu of choices: the chat's target chip"),
@@ -1415,6 +1434,7 @@ TILE_COLOR: dict[str, tuple[float, float, float]] = {
     "chat_lfg": _PURPLE,
     "chat_services": _TEAL,
     "chat_plus": _GREY,
+    "chat_mix": _TEAL,
     "star": _GOLD,
     **{f"rule_{c}": _hex(colour) for c, colour in RULE_COLOURS.items()},
     **{f"badge_{c}": _hex(CLASS_COLOURS[c]) for c in CHAT_CLASSES},

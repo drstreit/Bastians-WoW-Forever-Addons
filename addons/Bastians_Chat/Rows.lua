@@ -136,7 +136,8 @@ local BOARD_KIND = { wts = "offer", wtb = "offer", lfm = "group", lfg = "group" 
 -- board (offers and groups as cards), since (the oldest time shown: a board's posts age out),
 -- blocks (a person's lines as speaker blocks: the name once, the lines under it, V15), byDungeon
 -- (a group post goes into its dungeon's card, V18), plain (every line whole, a speaker's next
--- line with the name again: the decks' Team), reasons (a junk line says why it was taken) }
+-- line with the name again: the decks' Team), reasons (a junk line says why it was taken), line
+-- (fn(rec) -> the item of a record that is no card: the board's own lines among its cards, CR5) }
 function Rows.NewFeed(opts)
   return setmetatable({
     opts = opts or {},
@@ -199,7 +200,7 @@ function Feed:Add(rec)
   if board == "group" and self.opts.byDungeon and rec.intent.dungeon then
     return self:AddToDungeon(rec)
   end
-  local item = { kind = board or "rec", rec = rec }
+  local item = (not board and self.opts.line) and self.opts.line(rec) or { kind = board or "rec", rec = rec }
   if self.opts.reasons and rec.stream == "junk" then
     item.why = rec.reason or "filtered" -- shown after the line (the decks' "N hidden")
   end
@@ -753,9 +754,13 @@ Rows.CHANNEL_TOKENS = {
   RAID_BOSS_WHISPER = "chanNpc",
 }
 
--- The token of a record's chat type, nil for one without.
+-- The token of a record's chat type, nil for one without; a fight's recap, money and an addon's
+-- plain print have tokens of their own (the approved board's Game view, CR5).
 function Rows.ChannelToken(rec)
-  return type(rec) == "table" and Rows.CHANNEL_TOKENS[rec.chatType] or nil
+  if type(rec) ~= "table" then
+    return nil
+  end
+  return ns.Game.Token(rec) or Rows.CHANNEL_TOKENS[rec.chatType]
 end
 
 -- Does the chat draw the look's channel colours (the default), or the game's own?
@@ -920,6 +925,15 @@ function Rows.Band(name)
   return bands[name]
 end
 
+-- A card's title in the face of the lines around it: the board's (CR5: Trade's and LFG's cards
+-- stand among its lines), else the chat's own.
+function Rows.CardFont(fs)
+  if ns.View.LayoutKind() == "board" then
+    return Rows.BoardFont(fs)
+  end
+  return ns.View.ApplyFont(fs)
+end
+
 local function makeBoard(parent)
   local f = makeRow(parent)
   f.stripe:Hide()
@@ -970,7 +984,7 @@ local function layCard(f, width, spec)
   f.side:ClearAllPoints()
   f.side:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -pad)
   local sideW = spec.side and math.max(30, f.side:GetStringWidth() or 0) or 0
-  ns.View.ApplyFont(f.text)
+  Rows.CardFont(f.text)
   f.text:ClearAllPoints()
   f.text:SetPoint("TOPLEFT", f.tag, "TOPRIGHT", 5, 1)
   f.text:SetWidth(math.max(20, width - 2 * pad - f.tag:GetWidth() - 5 - sideW - 6))
@@ -1215,7 +1229,7 @@ local function layDungeon(f, width, item, now, level)
   f.side:ClearAllPoints()
   f.side:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -pad)
   local sideW = head.side and math.max(30, f.side:GetStringWidth() or 0) or 0
-  ns.View.ApplyFont(f.text)
+  Rows.CardFont(f.text)
   f.text:ClearAllPoints()
   f.text:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -pad)
   f.text:SetWidth(math.max(20, width - 2 * pad - sideW - 6))
@@ -1477,8 +1491,8 @@ function Rows.NameText(rec, item)
     return item and item.toName and L["You to %s"]:format(item.toName) or L["You"]
   end
   local name = speaker and (speaker.rp or (speaker.name and short(speaker.name))) or nil
-  if not name then
-    return nil
+  if not name or name == "" then
+    return nil -- the game names no speaker of a system line (its sender is an empty text)
   end
   local look = speaker.guid and ns.Board and ns.Board.LookOfGuid(speaker.guid)
   local r, g, b
@@ -1491,20 +1505,33 @@ function Rows.NameText(rec, item)
   return name
 end
 
+-- Is the line the game's own sentence (loot, money, experience, a system line, an addon's print:
+-- the Game place but an NPC's words)?
+function Rows.Sentence(rec)
+  return ns.Levels.Place(rec).kind == "game" and ns.Game.Kind(rec) ~= "npc"
+end
+
 -- A board line's words: "Name: text", "Name text" for an emote, the line as the game wrote it
--- for a line without a speaker (loot, system, an addon) and for a secret one (never read).
-function Rows.LineText(rec, item)
+-- for a line without a speaker (loot, system, an addon) and for a secret one (never read). The
+-- word rules' hits are marked in the words (never in the speaker's name; CR3), and "via Rule"
+-- closes a line the Inbox shows because of a rule (`item.via`). `frame`: the row, for its look.
+function Rows.LineText(rec, item, frame)
   if rec.secret or type(rec.text) ~= "string" then
     return rec.text
   end
-  local name = rec.who and Rows.NameText(rec, item)
+  local via = item and item.via and ns.RuleBook.ViaText(frame, item.via) or ""
+  -- a game line (loot, money, experience, a system line) is the game's own sentence: it names the
+  -- player itself ("You receive loot: ..."); an NPC speaks as people do
+  local name = rec.who and not Rows.Sentence(rec) and Rows.NameText(rec, item)
   local body = rec.body
   if not name or type(body) ~= "string" then
-    return ns.View.Decorate({ text = rec.text, dim = rec.dim, noStamp = true })
+    local text = ns.View.Decorate({ text = rec.text, dim = rec.dim, noStamp = true })
+    return ns.RuleBook.Mark(text, rec, frame) .. via
   end
   local p = profile()
   local words = p.itemIcons and Model.ItemIcons(body, ns.Compat.ItemIcon) or body
   words = Model.Linkify(words, S.H.chat)
+  words = ns.RuleBook.Mark(words, rec, frame) .. via
   if rec.chatType == "TEXT_EMOTE" then
     return words -- the game's sentence names its speaker itself
   elseif rec.chatType == "EMOTE" then
@@ -1546,15 +1573,22 @@ local function boardClicks(f)
       ns.Menus.Line(self.item, self)
       return
     end
-    if button ~= "LeftButton" or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() then
+    if button ~= "LeftButton" or IsShiftKeyDown() or IsAltKeyDown() then
       return
     end
+    local ctrl = IsControlKeyDown()
     local at, item = GetTime(), self.item
     C_Timer.After(0, function()
       if self.linkAt ~= at and self.item == item then
-        -- the game's bar opens on where the line was said; left unsent, Enter goes back to where
-        -- the player wrote (CR1.1: a click on a trader's line had made Enter whisper)
-        Rows.Click(item)
+        if ctrl then
+          -- Ctrl+click: the copy box with the line selected (CR6; a link's own Ctrl+click, the
+          -- dressing room, came first and the row stepped aside)
+          ns.Menus.CopyLine(item)
+        else
+          -- the game's bar opens on where the line was said; left unsent, Enter goes back to where
+          -- the player wrote (CR1.1: a click on a trader's line had made Enter whisper)
+          Rows.Click(item)
+        end
       end
     end)
   end)
@@ -1639,7 +1673,11 @@ local function fillLine(f, item, width)
   local spacer = ""
   if item.tag and not rec.secret then
     local token = S.Tok(f, item.tagToken or "chanChannel") or S.C.chanChannel
-    f.tag.text:SetText(S.LabelCaps(f.tag.text, item.tag))
+    local word = item.tag
+    if ns.Alarm.LineLevel(rec.id) == "alarm" then
+      word = word .. " · " .. L["alarm"] -- an open Alarm's line says so (the board's screen "Alarm")
+    end
+    f.tag.text:SetText(S.LabelCaps(f.tag.text, word))
     S.ink(f.tag.text, token)
     local tw = math.floor((f.tag.text:GetStringWidth() or 30) + 2 * Rows.TAG_PAD + 0.5)
     f.tag:SetSize(tw, Rows.TAG_H)
@@ -1655,7 +1693,7 @@ local function fillLine(f, item, width)
   f.text:ClearAllPoints()
   f.text:SetPoint("TOPLEFT", f, "TOPLEFT", x, -pad)
   f.text:SetWidth(math.max(10, width - x - Rows.LINE_X))
-  local text = Rows.LineText(rec, item)
+  local text = Rows.LineText(rec, item, f)
   if rec.secret then
     f.text:SetText(text) -- shown as it came, never read (chat.md)
   else
@@ -1663,7 +1701,7 @@ local function fillLine(f, item, width)
   end
   Rows.InkLine(f.text, f, rec, "text")
   S.tint(f.wash, S.Tok(f, "accent"), item.need and 0.07 or 0)
-  if rec.own then
+  if rec.own and not Rows.Sentence(rec) then -- the gold bar: what the player wrote, not their loot
     S.tint(f.me, S.Tok(f, "accent"), 0.6)
     f.me:Show()
   else
@@ -1717,10 +1755,18 @@ local function makeBoardRun(parent)
   f.text = f:CreateFontString(nil, "ARTWORK")
   f.text:SetJustifyH("LEFT")
   f.text:SetWordWrap(true)
-  f:RegisterForClicks("RightButtonUp")
+  f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   f:SetScript("OnClick", function(self, button)
     if button == "RightButton" and self.item then
       ns.People.RunMenu(self.item, self)
+    elseif button == "LeftButton" and IsControlKeyDown() and self.item then
+      -- Ctrl+click: the copy box with the run's lines selected (CR6), unless a link took the click
+      local at, item = GetTime(), self.item
+      C_Timer.After(0, function()
+        if self.linkAt ~= at and self.item == item then
+          ns.Menus.CopyLine(item)
+        end
+      end)
     end
   end)
   boardLinks(f)
@@ -1756,8 +1802,10 @@ local function fillBoardRun(f, item, width)
   f.text:SetPoint("TOPLEFT", f, "TOPLEFT", x, -(4 + 16))
   f.text:SetWidth(math.max(10, width - x - Rows.LINE_X))
   local body = {}
+  -- the word rules' marks in a whisper (a rule that looks everywhere or at whispers)
+  local where = { key = "w:" .. tostring(item.key), kind = "whisper", people = true }
   for i, text in ipairs(item.lines or {}) do
-    body[i] = ns.View.Decorate({ text = text, noStamp = true })
+    body[i] = ns.RuleBook.Mark(ns.View.Decorate({ text = text, noStamp = true }), where, f)
   end
   f.text:SetText(S.ReadableText(table.concat(body, "\n"), f))
   S.ink(f.text, S.Tok(f, "text"))

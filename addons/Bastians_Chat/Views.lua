@@ -223,11 +223,15 @@ end
 -- seconds apart); only while a version 3 layout shows, the tabs play their own.
 local lastSound = {}
 function Views.OnStore(what, rec)
-  if what ~= "add" or rec.own or ns.View.LayoutKind() == "tabs" then
+  local kind = ns.View.LayoutKind()
+  if what ~= "add" or rec.own or kind == "tabs" then
     return
   end
   for _, view in ipairs(Views.List()) do
-    if view.sound and view.sound ~= "none" and Views.Matches(view, rec) then
+    -- on the board a search that became a word rule is silent: its rule rings (RuleBook.Ring,
+    -- CR3); one without a word (a tab that took a whole channel) made no rule and keeps its sound
+    local ruled = kind == "board" and view.rule ~= nil
+    if not ruled and view.sound and view.sound ~= "none" and Views.Matches(view, rec) then
       local now = GetTime()
       if now - (lastSound[view.name] or -100) >= Views.SOUND_GAP then
         lastSound[view.name] = now

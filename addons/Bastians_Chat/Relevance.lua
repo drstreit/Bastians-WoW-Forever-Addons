@@ -122,13 +122,29 @@ Relevance.SYSTEM = {
     num = 2,
     sign = -1,
   },
-  { key = "ERR_QUEST_REWARD_EXP_I", ct = "SYSTEM", stream = "mine", gain = "xp", num = 1 },
-  { key = "ERR_QUEST_REWARD_MONEY_S", ct = "SYSTEM", stream = "mine", gain = "money", money = 1 },
-  { key = "ERR_QUEST_REWARD_ITEM_S", ct = "SYSTEM", stream = "mine", gain = "item" },
+  { key = "ERR_QUEST_REWARD_EXP_I", ct = "SYSTEM", stream = "mine", gain = "xp", num = 1, quest = true },
+  {
+    key = "ERR_QUEST_REWARD_MONEY_S",
+    ct = "SYSTEM",
+    stream = "mine",
+    gain = "money",
+    money = 1,
+    quest = true,
+  },
+  { key = "ERR_QUEST_REWARD_ITEM_S", ct = "SYSTEM", stream = "mine", gain = "item", quest = true },
   { key = "ERR_ZONE_EXPLORED_XP", ct = "SYSTEM", stream = "mine", gain = "xp", num = 2 },
   { key = "ERR_ZONE_EXPLORED", ct = "SYSTEM", stream = "mine" },
-  { key = "ERR_QUEST_ACCEPTED_S", ct = "SYSTEM", stream = "mine" },
-  { key = "ERR_QUEST_COMPLETE_S", ct = "SYSTEM", stream = "mine", gain = "quest" }, -- V22
+  { key = "ERR_QUEST_ACCEPTED_S", ct = "SYSTEM", stream = "mine", quest = true },
+  { key = "ERR_QUEST_COMPLETE_S", ct = "SYSTEM", stream = "mine", gain = "quest", quest = true }, -- V22
+  -- a quest's progress (CR5): the game shows these on the screen (UI_INFO_MESSAGE), not in the
+  -- chat; Chat takes them in as lines of the Game view (Game.OnInfo; `info`: only from there)
+  { key = "ERR_QUEST_ADD_KILL_SII", ct = "SYSTEM", stream = "mine", quest = true, info = true },
+  { key = "ERR_QUEST_ADD_PLAYER_KILL_SII", ct = "SYSTEM", stream = "mine", quest = true, info = true },
+  { key = "ERR_QUEST_OBJECTIVE_COMPLETE_S", ct = "SYSTEM", stream = "mine", quest = true, info = true },
+  { key = "ERR_QUEST_UNKNOWN_COMPLETE", ct = "SYSTEM", stream = "mine", quest = true, info = true },
+  { key = "ERR_QUEST_FAILED_S", ct = "SYSTEM", stream = "mine", quest = true, info = true },
+  { key = "ERR_QUEST_ADD_FOUND_SII", ct = "SYSTEM", stream = "mine", quest = true, info = true },
+  { key = "ERR_QUEST_ADD_ITEM_SII", ct = "SYSTEM", stream = "mine", quest = true, info = true },
   { key = "ERR_LEARN_RECIPE_S", ct = "SYSTEM", stream = "mine" },
   { key = "ERR_LEARN_SPELL_S", ct = "SYSTEM", stream = "mine" },
   { key = "ERR_LEARN_ABILITY_S", ct = "SYSTEM", stream = "mine" },
@@ -179,6 +195,13 @@ Relevance.SYSTEM_EN = {
   ERR_ZONE_EXPLORED = "Discovered: %s",
   ERR_QUEST_ACCEPTED_S = "Quest accepted: %s",
   ERR_QUEST_COMPLETE_S = "%s completed.",
+  ERR_QUEST_ADD_KILL_SII = "%s slain: %d/%d",
+  ERR_QUEST_ADD_PLAYER_KILL_SII = "Players slain: %d/%d",
+  ERR_QUEST_OBJECTIVE_COMPLETE_S = "%s (Complete)",
+  ERR_QUEST_UNKNOWN_COMPLETE = "Objective Complete.",
+  ERR_QUEST_FAILED_S = "%s failed.",
+  ERR_QUEST_ADD_FOUND_SII = "%s: %d/%d",
+  ERR_QUEST_ADD_ITEM_SII = "%s: %d/%d",
   ERR_LEARN_RECIPE_S = "You have learned how to create a new item: %s.",
   ERR_LEARN_SPELL_S = "You have learned a new spell: %s.",
   ERR_TRADE_COMPLETE = "Trade complete.",
@@ -195,7 +218,8 @@ Relevance.SYSTEM_EN = {
 }
 
 -- The entries with their patterns, grouped by chat type; `lookup(key)` answers the client's
--- string (a missing one leaves its entry out).
+-- string (a missing one leaves its entry out). The entries of the game's screen messages (`info`)
+-- stand apart under "INFO": a chat line is never sorted by them.
 function Relevance.CompileSystem(lookup)
   local out = {}
   for _, entry in ipairs(Relevance.SYSTEM) do
@@ -207,8 +231,9 @@ function Relevance.CompileSystem(lookup)
         e[k] = v
       end
       e.pattern = pattern
-      out[entry.ct] = out[entry.ct] or {}
-      table.insert(out[entry.ct], e)
+      local at = entry.info and "INFO" or entry.ct
+      out[at] = out[at] or {}
+      table.insert(out[at], e)
     end
   end
   return out
@@ -322,8 +347,10 @@ function Relevance.Rank(rec, facts)
     stream = "addons"
   else
     stream = Relevance.STREAM_OF[ct] or "addons"
-    if not rec.secret and facts.system and facts.system[ct] then
-      local entry, caps = Record.Match(rec.body, facts.system[ct])
+    -- a screen message Chat took in (rec.info) is sorted by the screen messages' own strings
+    local sorted = facts.system and (rec.info and facts.system.INFO or facts.system[ct])
+    if not rec.secret and sorted then
+      local entry, caps = Record.Match(rec.body, sorted)
       if entry then
         rec.sys, rec.caps = entry, caps
         stream = entry.stream

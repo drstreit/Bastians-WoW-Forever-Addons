@@ -383,12 +383,17 @@ def test_the_tracker_frame_shows_the_log_under_the_minimap_and_replaces_the_game
     fresh.execute("Bastians:Fire('BASTIANS_SETTING_CHANGED', 'Quests', 'trackerLocked', true)")
     assert fresh.eval(f"{TRACKER}.win.grip:IsShown()") is False
     # the lock on the frame itself: it shows the state and switches it
+    # a pictogram, lit while locked ("change the 'locked' button to a
+    # symbol as we do in chat")
     lock = f"{TRACKER}.lock"
-    assert fresh.eval(f"{lock}.label:GetText()") == "Locked"
+    assert fresh.eval(f"{lock}.spec.only") is True and fresh.eval(f"{lock}.spec.on") is True
+    assert (fresh.eval(f"{lock}.label:GetText()") or "") == ""
+    assert fresh.eval(f"({lock}.tip())") == "Locked"
     fresh.execute(f"{lock}:Click()")
     assert fresh.eval(f"{MOD}.db.profile.trackerLocked") is False
     assert fresh.eval(f"{TRACKER}.win.grip:IsShown()") is True
-    assert fresh.eval(f"{lock}.label:GetText()") == "Lock"
+    assert not fresh.eval(f"{lock}.spec.on")
+    assert fresh.eval(f"({lock}.tip())") == "Lock the frame in place"
     fresh.execute(f"{lock}:Click()")
     assert fresh.eval(f"{MOD}.db.profile.trackerLocked") is True
     assert fresh.eval(f"{TRACKER}.win.grip:IsShown()") is False
@@ -435,4 +440,21 @@ def test_lock_sits_left_of_the_options_button(wow: WowRuntime):
     assert wow.eval(f"{TRACKER}.win.headBar.tools.lock == {TRACKER}.lock") is True
     assert wow.eval(f"select(2, {TRACKER}.lock:GetPoint(1)) == {TRACKER}.win.options") is True
     assert wow.eval(f"{TRACKER}.win.lock") is None  # the window's own lock pictogram is not it
+    assert wow.errors == []
+
+
+def test_my_quests_has_no_row_for_its_name(wow: WowRuntime):
+    """ "remove the 'My quests' row, it's self explanatory". The frame
+    stands off the game's title strip, its head carries the lock, the options and the close."""
+    boot_tracker(wow)
+    win = f"{TRACKER}.win"
+    assert wow.eval(f"{win}.stripless") is True
+    assert not wow.eval(f"{win}.gameFramed")
+    assert (
+        wow.eval(f"{win}.title:IsShown()") is False and wow.eval(f"{win}.mark:IsShown()") is False
+    )
+    assert (
+        wow.eval(f"{win}.close:IsShown()") is True and wow.eval(f"{win}.options:IsShown()") is True
+    )
+    assert wow.eval(f"{TRACKER}.lock:IsShown()") is True
     assert wow.errors == []

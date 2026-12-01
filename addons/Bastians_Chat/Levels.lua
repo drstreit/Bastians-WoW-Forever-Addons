@@ -43,8 +43,8 @@ local GROUP = {
 }
 local NEARBY = { SAY = true, YELL = true, EMOTE = true, TEXT_EMOTE = true }
 local CHANNEL = { CHANNEL = true, COMMUNITIES_CHANNEL = true }
--- the asks that mean the line names the player or hits a watch (Relevance): until the word
--- rules (CR3) a watch is the rule with "hits to the Inbox"
+-- the asks that mean the line names the player or is on the watch list (Relevance; V19's items
+-- and dungeons stay the watch list); the word rules set rec.names and rec.hits (RuleBook.Apply)
 local NAMES = { mention = true }
 local HITS = { watch = true }
 
@@ -132,7 +132,7 @@ function Levels.Level(place, settings)
 end
 
 -- Whether a line names the player (Relevance's mention) and whether a rule with "hits to the
--- Inbox" hits it (a watch until CR3). A secret line is never read: neither (chat.md).
+-- Inbox" hits it (or the watch list). A secret line is never read: neither (chat.md).
 function Levels.Names(rec)
   if type(rec) ~= "table" or rec.secret or rec.own then
     return false
@@ -153,11 +153,16 @@ end
 --   it names the player, at Mentions and hits or nameAlways   -> in
 --   the level is Off                                          -> out (rule hits too)
 --   a rule with "hits to the Inbox" hits it                   -> in
+-- A muted place (`place.muted`, the tile menu's Mute, CR6) sends nothing, the player's name
+-- neither; a Game Master is never muted.
 -- settings = { byKind, override, nameAlways }; `place` from Levels.Place.
 function Levels.InInbox(rec, place, settings)
   place = place or Levels.Place(rec)
   if place.kind == "gm" then
     return true
+  end
+  if place.muted then
+    return false
   end
   local level = Levels.Level(place, settings)
   if level == "all" then
@@ -224,8 +229,9 @@ end
 
 -- The player's names (chat.md "The Inbox"): the character's name without its realm, the alts'
 -- names (Bastian's Alts through Core's account service, when it is there) and the words the
--- player added. Lowercase, each once, in that order; empty and non-text entries left out.
-function Levels.PlayerNames(character, alts, words)
+-- player added. Lowercase, each once, in that order; empty and non-text entries left out. With
+-- `fold` (the word rules' own case folding) the names come as written, each once in any case.
+function Levels.PlayerNames(character, alts, words, fold)
   local out, seen = {}, {}
   local function add(name, realm)
     if type(name) ~= "string" then
@@ -238,10 +244,10 @@ function Levels.PlayerNames(character, alts, words)
     if name == "" then
       return
     end
-    local key = name:lower()
+    local key = fold and fold(name) or name:lower()
     if not seen[key] then
       seen[key] = true
-      out[#out + 1] = key
+      out[#out + 1] = fold and name or key
     end
   end
   add(character, true)

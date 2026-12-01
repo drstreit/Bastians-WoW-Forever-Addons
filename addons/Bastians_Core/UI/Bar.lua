@@ -30,13 +30,15 @@ local function makeTool(bar, t)
     label = t.label,
     tip = t.tip,
     menu = t.menu or nil,
+    only = t.only or nil, -- the pictogram alone, its words in the tip (a lock)
+    toggle = t.toggle or nil, -- lit while on, dim while off
     primary = t.primary or nil,
-    boxed = not t.primary or nil,
+    boxed = not (t.primary or t.only) or nil,
     caps = (t.caps or t.primary) and true or nil,
     role = (t.caps or t.primary) and "bookCaps" or "bookSans",
     size = H.toolText,
     height = H.tool,
-    glyph = Bar.TOOL_GLYPH,
+    glyph = t.only and H.glyph or Bar.TOOL_GLYPH, -- alone: as the window's own pictograms
     pad = H.toolPad + (t.primary and Bar.PRIMARY_PAD or 0),
     onClick = t.onClick,
   })
@@ -46,7 +48,8 @@ end
 --   tabs = { items = { { id, label, icon, tip, disabled } }, value, onChange(id), again (a
 --     click on the shown tab calls onChange too) },
 --   search = { hint, plain } or { frame = an edit box of the app's own },
---   tools = { { id, label, icon, tip, primary, caps, menu, onClick(tool, button) } }, left to right,
+--   tools = { { id, label, icon, tip, primary, caps, menu, only, toggle, onClick(tool, button) } },
+--     left to right (`only`: the pictogram alone, the label in its tip; `toggle`: lit while on),
 --   wrapTools (the tools may leave a head too narrow for them), onLayout(bar) }
 -- The parts: `bar.tabs` (S.segmented: SetValue, Part), `bar.search` (S.search: the app sets its
 -- own scripts), `bar.tools[id]` (S.action: SetOn, SetLabel, tip; `menu` a small arrow after the

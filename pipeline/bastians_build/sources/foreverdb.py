@@ -314,22 +314,73 @@ def _quest_columns(text: str) -> int:
     return len(names)
 
 
+def _tail(parts: list[str], columns: int) -> list[str]:
+    """A row's seven fields from "starts" to "side", read as a row of `columns` columns; a column
+    the row's layout lacks is empty."""
+    return (parts[len(parts) - (columns - 4) :] + [""] * 3)[:7]
+
+
+def _tail_problem(tail: list[str]) -> str | None:
+    """What keeps seven fields from being a quest's columns from "starts" to "side"; None when
+    they are. A row read at the wrong width has a count where a giver stands, or a level where the
+    side does."""
+    starts, ends, seen, new, previous, lowest, side = (s.strip() for s in tail)
+    try:
+        parse_entity_refs(starts)
+        parse_entity_refs(ends)
+    except ValueError as err:
+        return str(err)
+    for name, value in (("saw", seen), ("previous", previous), ("lowest", lowest)):
+        if value and not value.isdigit():
+            return f"{name!r} is {value!r}"
+    if new not in ("", "0", "1"):
+        return f"'new in forever' is {new!r}"
+    if side and not side.isalpha():  # a letter this reader does not know is "unknown", not an error
+        return f"'side' is {side!r}"
+    return None
+
+
+def _row_columns(qid: int, parts: list[str], least: int, columns: int) -> int:
+    """How many columns this row carries, between the ones read here and the header's."""
+    if len(parts) < least:
+        raise ValueError(f"quest {qid}: expected {least} fields, got {len(parts)}")
+    if least == columns:
+        return columns  # one layout: a field more is a "|" in the free text
+    widths = range(least, min(columns, len(parts)) + 1)
+    fits = [w for w in widths if _tail_problem(_tail(parts, w)) is None]
+    if len(parts) in fits:
+        return len(parts)  # its own field count first: a "|" in the free text is the rare case
+    if len(fits) == 1:
+        return fits[0]
+    if fits:
+        raise ValueError(f"quest {qid}: its {len(parts)} fields read as {fits} columns alike")
+    raise ValueError(f"quest {qid}: {_tail_problem(_tail(parts, widths[-1]))}")
+
+
 def parse_quests(text: str) -> list[QuestRow]:
     """``ns.qfQuests = {[quest] = "title|level|min level|objective|starts|ends|seen|new"}``, with
     more columns at the end since ForeverDB 0.57.14 (``_QUEST_COLUMNS``)."""
     columns = _quest_columns(text)
-    after_objective = columns - 4
+    items = list(sorted_items(run_text(text, "QuestForever.lua").qfQuests))
+    # The header may run ahead of its rows: ForeverDB 0.77.3 names 15 columns and writes 13
+    # (measured 29.11.2026, build 1.60.1.71139: 3,884 of 3,884 rows; it held the source for a
+    # night). ~~The rows' width is then the narrowest row's~~ 0.78.0 writes both widths in one file
+    # (measured 01.12.2026, build 1.60.1.71139: 3,924 rows of 13 fields and 31 of 15, the ones
+    # whose last column is set; the narrowest row's width read their count as a giver and held the
+    # source for another night). So each row says its own width: the one at which its fields from
+    # "starts" to "side" are what those columns hold (3,955 of 3,955 rows fit exactly one, their
+    # own field count). A "|" in the free text still stays in the objective, and a row that fits
+    # no width, or two with a "|" in its text, stops the read instead of passing as data.
+    least = min(columns, len(_QUEST_COLUMNS))
     out = []
-    for qid, s in sorted_items(run_text(text, "QuestForever.lua").qfQuests):
+    for qid, s in items:
         parts = s.split("|")
-        if len(parts) < columns:
-            raise ValueError(f"quest {qid}: expected {columns} fields, got {len(parts)}")
+        row_columns = _row_columns(qid, parts, least, columns)
         # a stray "|" can only be in the free text: keep the first three and the last positions
         title, level, min_level = parts[0], parts[1], parts[2]
-        objective = "|".join(parts[3:-after_objective])
+        objective = "|".join(parts[3 : len(parts) - (row_columns - 4)])
         # starts, ends, seen, new, then what later versions added; absent is empty
-        tail = parts[-after_objective:] + [""] * 3
-        starts, ends, seen, new, previous, lowest, side = tail[:7]
+        starts, ends, seen, new, previous, lowest, side = _tail(parts, row_columns)
         out.append(
             QuestRow(
                 id=qid,

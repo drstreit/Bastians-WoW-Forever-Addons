@@ -2071,6 +2071,7 @@ function View.AfterFight()
   if v3 and v3.Frame() and v3.Frame():IsVisible() then
     v3.Rebuild()
   end
+  ns.Places.Refill() -- the windows of their own: what the fight held back
 end
 
 -- The one window with the Inbox in front (a person, People, a request's chip): the layout and the

@@ -22,7 +22,7 @@
 ## Category-ruRU: Набор Bastian's
 ## Category-ptBR: Suite do Bastian
 ## Author: Bastian
-## Version: 2.10.0
+## Version: 2.11.0
 ## X-License: GPL-3.0
 ## Dependencies: Bastians_Core
 ## OptionalDeps: Bastians_Data, Bastians_Map_Art
@@ -45,6 +45,8 @@ Imagery.lua
 Pins.lua
 LayerBar.lua
 Layers.lua
+QuestAreas.lua
+Finds.lua
 Minimap.lua
 Waypoints.lua
 Feed.lua

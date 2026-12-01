@@ -88,6 +88,8 @@ local KINDS = {
   "track",
   "share",
   "channels", -- every channel, join and leave (Bastian's Chat, 28.11.2026)
+  "diamond", -- a word rule's mark before a word (Bastian's Chat, CR3, 29.11.2026)
+  "bell", -- an alarm's banner (Bastian's Chat, CR4, 29.11.2026)
   "dock",
   "undock",
   "quiet",
@@ -149,6 +151,7 @@ local KINDS = {
   "chat_lfg",
   "chat_services",
   "chat_plus",
+  "chat_mix", -- several places kept as one tile (Bastian's Chat, CR6, 30.11.2026)
   "star",
   "sidebar",
   "chevron",

@@ -416,6 +416,38 @@ define("shared", "GetQuestsOnMap", function(uiMapID)
   return out
 end)
 
+-- A quest area's card as the game's world map writes it (QuestBlobPinMixin:UpdateTooltip, Forever's
+-- Blizzard_SharedMapDataProviders 1.60.1, read 29.11.2026; map.md "The game's quest areas"): the
+-- quest's title and its open objectives; the area's own ones (`indexes`, the blob frame's
+-- GetTooltipIndex answers) when the area names as many as the quest has, else every open one.
+-- The legacy leaderboard globals are Blizzard's own there; assumed for addons.
+define("shared", "QuestAreaLines", function(questID, indexes)
+  local logIndex = questID
+    and has(C_QuestLog, "GetLogIndexForQuestID")
+    and plain(C_QuestLog.GetLogIndexForQuestID(questID))
+  if not logIndex then
+    return nil
+  end
+  local title = has(C_QuestLog, "GetTitleForQuestID") and plain(C_QuestLog.GetTitleForQuestID(questID)) or nil
+  local count, byPOI, byLog =
+    rawget(_G, "GetNumQuestLeaderBoards"),
+    rawget(_G, "GetQuestPOILeaderBoard"),
+    rawget(_G, "GetQuestLogLeaderBoard")
+  local n = type(count) == "function" and plain(count(logIndex)) or 0
+  local own = type(indexes) == "table" and #indexes == n and type(byPOI) == "function"
+  local read = own and byPOI or (type(byLog) == "function" and byLog or nil)
+  local lines = {}
+  for i = 1, read and n or 0 do
+    local text, _, finished = read(own and indexes[i] or i, logIndex)
+    text, finished = plain(text), plain(finished)
+    if type(text) == "string" and text ~= "" and not finished then
+      lines[#lines + 1] = text
+    end
+  end
+  note("QuestAreaLines", own and "GetQuestPOILeaderBoard" or "GetQuestLogLeaderBoard")
+  return { title = title, lines = lines }
+end)
+
 -- The quests the client offers on a map (its world map's "!": C_QuestLine.GetAvailableQuestLines;
 -- in Forever's dump and API documentation, the returns assumed from the retail family's
 -- QuestLineInfo: questID, questName, x, y map fractions, isHidden). The client answers after

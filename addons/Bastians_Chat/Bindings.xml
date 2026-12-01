@@ -1,0 +1,20 @@
+<Bindings>
+  <Binding name="BASTIANS_CHAT_GOT_IT" header="BASTIANS_CHAT" category="ADDONS">
+    Bastians:GetModule("Chat").Alarm.GotIt()
+  </Binding>
+  <Binding name="BASTIANS_CHAT_INBOX" category="ADDONS">
+    Bastians:GetModule("Chat").Board.KeyInbox()
+  </Binding>
+  <Binding name="BASTIANS_CHAT_NEXT" category="ADDONS">
+    Bastians:GetModule("Chat").Board.NextWaiting()
+  </Binding>
+  <Binding name="BASTIANS_CHAT_PEOPLE" category="ADDONS">
+    Bastians:GetModule("Chat").Board.KeyPeople()
+  </Binding>
+  <Binding name="BASTIANS_CHAT_FIND" category="ADDONS">
+    Bastians:GetModule("Chat").Board.KeyFind()
+  </Binding>
+  <Binding name="BASTIANS_CHAT_BOARD" category="ADDONS">
+    Bastians:GetModule("Chat").Board.KeyBoard()
+  </Binding>
+</Bindings>

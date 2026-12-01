@@ -90,6 +90,47 @@ def test_the_game_minimap_moves_into_ours_and_goes_back_when_off(wow: WowRuntime
     assert wow.errors == []
 
 
+def test_the_game_minimaps_blob_rings_go_off_in_our_view_and_come_back_when_off(wow: WowRuntime):
+    """ "remove the blue circle around the char, it does not serve any
+    purpose". The game draws its quest, bonus and dig site rings on its round edge; in our view
+    they floated as a hatched circle. Off while ours holds the minimap, back when it goes."""
+    boot(wow)
+    rings = wow.eval("Minimap.blobRings")
+    for kind in ("Quest", "Task", "Arch"):
+        assert rings[kind + "Scalar"] == 0 and rings[kind + "Alpha"] == 0
+    assert wow.eval(f"{MINI}.stats.blobRings") == 3
+    setting(wow, "miniMap", "false")
+    rings = wow.eval("Minimap.blobRings")
+    for kind in ("Quest", "Task", "Arch"):
+        assert rings[kind + "Scalar"] == 1 and rings[kind + "Alpha"] == 1
+    assert wow.eval(f"{MINI}.stats.blobRings") == 0
+    assert wow.errors == []
+
+
+def test_a_client_without_blob_rings_still_gets_our_minimap(wow: WowRuntime):
+    """The ring methods are not verified on Forever: a client without them loses nothing else
+    (false stands for the client's nil: the mock raises on a method it does not know)."""
+    wow.start(CORE, DATA, MAP)
+    wow.execute(f"{MOD}.db.profile.miniMap = false; {MINI}.Apply()")
+    wow.execute(GAME_FRAMES)
+    wow.execute(
+        "for _, k in ipairs({ 'Quest', 'Task', 'Arch' }) do "
+        "Minimap['Set' .. k .. 'BlobRingScalar'] = false; "
+        "Minimap['Set' .. k .. 'BlobRingAlpha'] = false "
+        "end"
+    )
+    wow.execute(f"{MOD}.db.profile.miniMap = true")
+    wow.fire("PLAYER_ENTERING_WORLD")
+    wow.run_frames(5)
+    assert wow.eval(f"Minimap:GetParent() == {MINI}.view") is True
+    assert wow.eval(f"{MINI}.stats.blobRings") == 0
+    setting(wow, "miniMap", "false")
+    assert wow.eval("Minimap:GetParent() == MinimapCluster") is True
+    assert wow.errors == []
+    logged = [x.text for x in wow.eval("Bastians:GetLog()").values() if x.level == "error"]
+    assert logged == []
+
+
 def test_a_failing_world_handler_does_not_keep_the_game_minimap(wow: WowRuntime):
     """after every reload the game's minimap showed although ours was
     on; switching the option off and on brought ours. A handler before Mini's on

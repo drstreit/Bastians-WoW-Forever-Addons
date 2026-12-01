@@ -39,19 +39,23 @@ def test_the_tracker_wears_the_low_head_with_lock_as_its_tool(wow: WowRuntime):
     boot(wow)
     win = f"{TRACKER}.win"
     assert wow.eval(f"{win}.headKind") == "low" and wow.eval(f"{win}.head:GetHeight()") == 30
-    assert wow.eval(f"{win}.title:GetText()") == "my quests"  # small capitals
+    # no row for the name: the head carries the tools alone
+    assert wow.eval(f"{win}.stripless") is True and wow.eval(f"{win}.title:IsShown()") is False
     # a fresh frame is the board's width, so the band stands on one row
     assert tuple(wow.eval(f"{{ {win}.frame:GetSize() }}").values()) == (344, 420)
     lock = f"{TRACKER}.lock"
-    # a tool of the low head: words in an outline, 22 high, the small text
-    assert wow.eval(f"{lock}.spec.boxed") is True and wow.eval(f"{lock}:GetHeight()") == 22
-    assert wow.eval(f"{lock}.label:GetText()") == "Lock" and wow.eval(f"{lock}.spec.icon") is None
-    assert tuple(wow.eval(f"{lock}.label:GetFont()"))[1] == 11
-    # locked: the word says so in the accent, and the bar is laid out for the longer word
+    # a tool of the low head: the lock's pictogram alone, as the window's own pictograms, 22 high
+    #
+    assert wow.eval(f"{lock}.spec.only") is True and wow.eval(f"{lock}.spec.boxed") is None
+    assert wow.eval(f"{lock}.spec.icon") == "lock" and wow.eval(f"{lock}:GetHeight()") == 22
+    assert wow.eval(f"{lock}.spec.glyph") == wow.eval(f"{win}.options.spec.glyph")
+    assert (wow.eval(f"{lock}.label:GetText()") or "") == ""
+    # locked: the pictogram is lit, its width stays
     before = wow.eval(f"{lock}:GetWidth()")
+    assert not wow.eval(f"{lock}.spec.on")
     wow.execute(f"{lock}:Click()")
-    assert wow.eval(f"{lock}.label:GetText()") == "Locked" and wow.eval(f"{lock}.spec.on") is True
-    assert wow.eval(f"{lock}:GetWidth()") > before
+    assert wow.eval(f"{lock}.spec.on") is True
+    assert wow.eval(f"{lock}:GetWidth()") == before
     assert wow.eval(f"select(2, {lock}:GetPoint(1)) == {win}.options") is True
     assert wow.errors == []
 

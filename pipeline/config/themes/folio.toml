@@ -205,6 +205,9 @@ chanRep = "#8fb3ff"     # reputation
 chanSystem = "#e8d25a"  # system lines, achievements
 chanNpc = "#f2e6a0"     # NPCs speaking
 chanGm = "#6cc4f5"     # a Game Master (ADR 0094): the ring and the tag
+chanMoney = "#e8c64a"   # money looted (ADR 0094: the Game view, plan-chat-reboot.md CR5)
+chanFight = "#d8a441"   # a fight's recap
+chanAddon = "#8fd0c8"   # an addon's print
 ruleAmber = "#e0955f"    # a word rule's colour (ADR 0094): its marks in a line
 ruleRed = "#e0706a"
 ruleSlate = "#9fb2bd"
@@ -213,6 +216,8 @@ ruleMoss = "#9fb36a"
 ruleGold = "#e2b34f"     # the player's name, the built-in rule
 chatNew = "#e8968a"      # "9 new" over the first unread line (ADR 0094)
 chatNewRule = "#b2463c"  # its rules left and right
+chatAlarm = "#d0605a"      # an open Alarm (ADR 0094): the banner's rule, a tile's glow, the button
+chatAlarmText = "#f3aaa2"  # the banner's bell and its level
 
 # the kind tiles' eight groups (ADR 0046): value, hostile, place, nature, people, special, goods, other
 tileGold = "#a67c1e"

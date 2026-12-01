@@ -8,6 +8,8 @@
 -- answers through the chat window's line (a click on a line opens it on the line's channel). Which
 -- places are out, their windows' places, sizes, locks and text size are kept in the profile. The
 -- Switchboard's column windows (Q6) were the model; they went with it in V31.
+-- On the board (ADR 0094, CR6) any tile can leave: "t:<tile id>" is a tile's view as the board
+-- draws it (Board.NewPane: its lines, tags, "N new", read as they come), a person stays "p:<key>".
 local _, ns = ...
 local B = Bastians
 local S = B.UI.Style
@@ -38,7 +40,8 @@ local function store()
   return ns.Chat.Store()
 end
 
--- What a place id names: "guild" a stream, "p:<key>" a person, "s:<name>" a saved search.
+-- What a place id names: "guild" a stream, "p:<key>" a person, "s:<name>" a saved search,
+-- "r:<id>" a word rule (CR3).
 function Places.Kind(id)
   if type(id) ~= "string" then
     return nil
@@ -47,6 +50,10 @@ function Places.Kind(id)
     return "person", id:sub(3)
   elseif id:sub(1, 2) == "s:" then
     return "saved", id:sub(3)
+  elseif id:sub(1, 2) == "r:" then
+    return "rule", tonumber(id:sub(3)) or id:sub(3)
+  elseif id:sub(1, 2) == "t:" then
+    return "tile", id:sub(3) -- a tile of the board (CR6)
   elseif ns.Inbox.STREAM_TIER[id] and id ~= "direct" then
     return "stream", id
   end
@@ -60,6 +67,10 @@ function Places.Valid(id)
     return ns.People.Convo(key) ~= nil
   elseif kind == "saved" then
     return ns.Views.Find(key) ~= nil
+  elseif kind == "rule" then
+    return ns.RuleBook.Get(key) ~= nil
+  elseif kind == "tile" then
+    return ns.Board.TileValid(key) and ns.Board.ViewOf(key) ~= nil
   end
   return kind == "stream"
 end
@@ -71,6 +82,12 @@ function Places.Title(id)
     return c and Model.ShortName(c.name) or key
   elseif kind == "saved" then
     return key
+  elseif kind == "rule" then
+    local rule = ns.RuleBook.Get(key)
+    return rule and (rule.builtin and L["Your name"] or rule.name) or tostring(key)
+  elseif kind == "tile" then
+    local spec = ns.Board.Spec(key)
+    return spec.tip or spec.label or key
   end
   return L[ns.Find.STREAM_LABELS[key] or key]
 end
@@ -81,6 +98,41 @@ end
 
 function Places.Window(id)
   return wins[id]
+end
+
+-- The panes of the board's tiles whose windows show (Board adds the lines that come and reads
+-- them there).
+local NONE = {}
+function Places.Panes()
+  if next(wins) == nil then
+    return NONE
+  end
+  local out
+  for _, W in pairs(wins) do
+    if W.pane and W.win.frame:IsShown() then
+      out = out or {}
+      out[#out + 1] = W.pane
+    end
+  end
+  return out or NONE
+end
+
+-- Every window that shows, drawn again (the fight is over, the rules changed).
+function Places.Refill()
+  for id, W in pairs(wins) do
+    if W.win.frame:IsShown() then
+      Places.Fill(id)
+    end
+  end
+end
+
+-- The windows' titles again (a kept mix was renamed).
+function Places.Retitle()
+  for id, W in pairs(wins) do
+    if W.pane then
+      W.win.title:SetText(Places.Title(id))
+    end
+  end
 end
 
 -- The streams a window's feed shows and their form.
@@ -112,7 +164,17 @@ local function query(W)
     local v = ns.Views.Find(key)
     words = ((v and v.query) or "") .. " " .. (words or "")
   end
-  return ns.Find.Query(words)
+  local q = ns.Find.Query(words)
+  if kind == "rule" then
+    -- a rule's hits, and of them what the window's own filter line takes
+    return {
+      Match = function(_, rec)
+        local hits = ns.RuleBook.Apply(rec)
+        return hits ~= nil and hits[key] == true and (q == nil or q:Match(rec) == true)
+      end,
+    }
+  end
+  return q
 end
 
 -- A window's place drawn again from the store or the conversation.
@@ -122,6 +184,20 @@ function Places.Fill(id)
     return
   end
   local kind, key = Places.Kind(id)
+  if kind == "tile" then
+    -- a tile of the board: its view as the board draws it, the window's own filter line over it
+    W.pane = W.pane or ns.Board.NewPane(key, W.list)
+    if not W.pane then
+      return
+    end
+    local items = ns.Board.PaneItems(W.pane, W.filter:GetText())
+    W.feed = nil
+    W.list.gap = W.pane.feed and ns.Rows.BOARD_GAP or 0
+    W.list.stuck = true
+    W.list:SetItems(items)
+    W.win.title:SetText(Places.Title(id))
+    return
+  end
   local q = query(W)
   if kind == "person" then
     local c = ns.People.Convo(key)
@@ -451,10 +527,46 @@ function Places.Detach(id, x, y)
       c.unread = 0
       ns.People.Changed(pkey)
     end
+  elseif pk == "tile" then
+    W.pane = W.pane or ns.Board.NewPane(pkey, W.list)
+    if W.pane then
+      ns.Board.PaneOpen(W.pane) -- read where it shows now: "N new" before what was unread
+    end
+    ns.Board.Leave(pkey) -- the main window shows something else
   end
   Places.Fill(id)
   ns.Front.DrawRail()
   return true
+end
+
+-- The board's windows of their own are its tiles' (CR6): a place that went out before (the group,
+-- the guild, the market, LFG, a rule) is its tile's window now, where it stood.
+function Places.Adopt()
+  local s = settings()
+  local order = ns.Board.Settings().order
+  local map = {
+    group = "t:group",
+    guild = "t:guild",
+    market = "t:ch:" .. ns.Channels.TileName("trade", order),
+    lfg = "t:ch:" .. ns.Channels.TileName("lfg", order),
+  }
+  local moved = {}
+  for id in pairs(s.out) do
+    local to = map[id] or (type(id) == "string" and id:sub(1, 2) == "r:" and ("t:rule:" .. id:sub(3)))
+    if to then
+      moved[id] = to
+    end
+  end
+  for id, to in pairs(moved) do
+    s.out[id] = nil
+    s.out[to] = true
+    s.windows[to] = s.windows[to] or s.windows[id]
+    s.windows[id] = nil
+    if wins[id] then
+      wins[id].win:Hide()
+    end
+  end
+  return moved
 end
 
 -- The place back into the rail: its window hides.
@@ -475,17 +587,35 @@ end
 -- place is gone (a conversation deleted) goes back.
 function Places.ShowWindows(on)
   local s = settings()
+  local board = ns.View.LayoutKind() == "board"
+  if board and on then
+    Places.Adopt()
+  end
   for id in pairs(s.out) do
-    if not Places.Valid(id) then
-      s.out[id] = nil
-    elseif on then
+    local kind = Places.Kind(id)
+    -- a tile's window waits for the board (another layout has no such place)
+    local waits = kind == "tile" and not board
+    if not waits and not Places.Valid(id) then
+      -- a channel's tile comes when the client lists the channel (seconds after the login): its
+      -- window is not forgotten meanwhile; the dimmed tile's click opens it then
+      if not (kind == "tile" and id:sub(3, 5) == "ch:") then
+        s.out[id] = nil
+      end
+    elseif on and not waits then
       local W = wins[id] or build(id)
+      local was = W.win.frame:IsShown()
       W.win:Show()
+      if kind == "tile" and not was then
+        W.pane = W.pane or ns.Board.NewPane(id:sub(3), W.list)
+        if W.pane then
+          ns.Board.PaneOpen(W.pane)
+        end
+      end
       Places.Fill(id)
     end
   end
   for id, W in pairs(wins) do
-    if not on or not s.out[id] then
+    if not on or not s.out[id] or (W.pane and not board) then
       W.win:Hide()
     end
   end
@@ -546,7 +676,11 @@ function Places.EndDrag()
     return nil -- let go on the chat window: it stays in the rail
   end
   local x, y = cursor()
-  return Places.Detach(id, x, y) and "detached" or nil
+  if not Places.Detach(id, x, y) then
+    return nil
+  end
+  ns.Board.Count("dragOut") -- counts only, for the probe (X39)
+  return "detached"
 end
 
 -- A rail row draggable as its place (`placeOf(row)` names it when the drag starts).

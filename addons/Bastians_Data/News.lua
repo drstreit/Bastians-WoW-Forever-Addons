@@ -5,6 +5,12 @@ local _, ns = ...
 -- Release-note trailers of the commits (ADR 0020), kept by hand where a sentence needs it.
 ns.NEWS = {
   {
+    id = "2.11.0:1",
+    date = "2026-12-01",
+    version = "2.11.0",
+    text = "The quest data follows ForeverDB's newest quest list again after a night on hold.",
+  },
+  {
     id = "2.10.0:1",
     date = "2026-11-28",
     version = "2.10.0",

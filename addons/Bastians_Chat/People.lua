@@ -541,6 +541,7 @@ function People.Attach(m)
     end,
     UI_INFO_MESSAGE = function(_, _, _, text)
       People.OnInfo(text)
+      ns.Game.OnInfo(text) -- a quest's progress is a line of the Game view (CR5)
     end,
   }
   for event, f in pairs(events) do

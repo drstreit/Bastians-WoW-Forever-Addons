@@ -5,6 +5,24 @@ local _, ns = ...
 -- Release-note trailers of the commits (ADR 0020), kept by hand where a sentence needs it.
 ns.NEWS = {
   {
+    id = "2.11.0:1",
+    date = "2026-12-01",
+    version = "2.11.0",
+    text = "Bastian's minimap no longer shows a blue hatched circle around your character.",
+  },
+  {
+    id = "2.11.0:2",
+    date = "2026-12-01",
+    version = "2.11.0",
+    text = "Bastian's map has a layer \"Quest info\" with the game's own quest areas, and the resource layer marks the herbs and ore you gathered.",
+  },
+  {
+    id = "2.11.0:3",
+    date = "2026-12-01",
+    version = "2.11.0",
+    text = "The blue quest areas now show on Bastian's minimap too (square shape, Bastian's styles) at every zoom, and a slider in the Map's settings sets how strong the blue is.",
+  },
+  {
     id = "2.10.0:1",
     date = "2026-11-28",
     version = "2.10.0",
@@ -165,23 +183,5 @@ ns.NEWS = {
     date = "2026-11-02",
     version = "1.3.0",
     text = '"Show on map" now draws what you chose (its icon and name at every place) and selects it, even when its layer is off.',
-  },
-  {
-    id = "1.3.0:3",
-    date = "2026-11-02",
-    version = "1.3.0",
-    text = "The minimap's search finds only NPCs, quests, zones, your notes and bookmarks, and marks the place it jumps to; a quest marks its quest giver.",
-  },
-  {
-    id = "1.0.0-beta.13:8-core",
-    date = "2026-10-29",
-    version = "1.0.0-beta.13",
-    text = "Quest signs on the map show the quest, its chain and all its rewards; the map search works with the arrow keys.",
-  },
-  {
-    id = "1.0.0-beta.13:1",
-    date = "2026-10-29",
-    version = "1.0.0-beta.13",
-    text = "The map no longer causes a blocked-action error when you press keys in combat; Full switches back with Window, and Follow is gone.",
   },
 }

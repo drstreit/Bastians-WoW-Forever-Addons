@@ -34,6 +34,16 @@ Mini.MASKS = {
   ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask",
   SQUARE = "Interface\\Buttons\\WHITE8X8",
 }
+-- The game minimap's blob rings (quest areas, bonus objectives, dig sites): drawn on the game's
+-- round edge, in our view they floated as a hatched circle around the player (owner, Forever
+-- 29.11.2026: "remove the blue circle around the char, it does not serve any purpose"). Off while
+-- ours holds the game's minimap, back when it goes.
+Mini.BLOB_RINGS = { "Quest", "Task", "Arch" }
+-- The game minimap's own quest areas: switched off where our frames draw them (QuestAreas.lua, the
+-- square view of our styles), so the dots layer never shows them twice and the layer's switch and
+-- its strength hold for all of them. No getter and no known value to give back: they stay off
+-- until the next /reload, said once (map.md "Quest info on the minimap").
+Mini.AREA_ALPHAS = { "SetQuestBlobInsideAlpha", "SetQuestBlobOutsideAlpha" }
 -- The game's indicators taken into the tools row, by the names both clients may use (retail
 -- family; Forever's names assumed until checked in game, map.md checklist).
 Mini.INDICATORS = {
@@ -98,7 +108,9 @@ local hookMinimap -- defined with the takeover below
 local dots -- the dots layer shows (ADR 0078): { ground = what the client's switch said before }
 local dotsWait -- a change of the dots layer fell into a fight and waits for its end
 local hideDots -- defined with the dots layer below
-Mini.stats = { drawn = 0, indicators = 0 }
+local areasWait -- the game's own quest areas were to go in a fight: after it
+local areasSaid -- the line about the next /reload was said in this session
+Mini.stats = { drawn = 0, indicators = 0, blobRings = 0, gameAreas = 0 }
 
 local function layer(sublevel)
   return { live = {}, free = {}, stats = { shown = 0, wanted = 0, skipped = 0 }, sublevel = sublevel }
@@ -345,6 +357,60 @@ hookMinimap = function()
   end)
 end
 
+-- The blob rings off (0) or back (1, assumed to be the client's own: it has no getter). Each
+-- method is guarded (FrameAPIMinimap, not verified on Forever); answers how many kinds it reached.
+local function blobRings(value)
+  local n = 0
+  for _, kind in ipairs(Mini.BLOB_RINGS) do
+    local scalar = Minimap["Set" .. kind .. "BlobRingScalar"]
+    local alpha = Minimap["Set" .. kind .. "BlobRingAlpha"]
+    if type(scalar) == "function" then
+      scalar(Minimap, value)
+      n = n + 1
+    end
+    if type(alpha) == "function" then
+      alpha(Minimap, value)
+    end
+  end
+  return n
+end
+
+-- Whether our own frames stand for the game's quest areas on the minimap: our styles in the square
+-- view, on a client that has the frame type.
+function Mini.OwnAreas()
+  return taken ~= nil
+    and Mini.Style() ~= "game"
+    and Mini.Shape() == "SQUARE"
+    and not ns.QuestAreas.stats.unavailable
+end
+
+-- The game minimap's own quest areas go where ours draw; never in a fight. Where the game's are
+-- wanted again in the same session (the round view, the game's style, our minimap off), a line
+-- says once that they come back with the next /reload. Then our frames are drawn (or taken away).
+function Mini.SyncAreas()
+  local own = Mini.OwnAreas()
+  if own and not Mini.areasHidden then
+    if InCombatLockdown() then
+      areasWait = true
+    else
+      local n = 0
+      for _, name in ipairs(Mini.AREA_ALPHAS) do
+        local fn = Minimap[name]
+        if type(fn) == "function" then
+          fn(Minimap, 0)
+          n = n + 1
+        end
+      end
+      Mini.areasHidden = n > 0
+      Mini.stats.gameAreas = n
+    end
+  elseif not own and Mini.areasHidden and not areasSaid then
+    areasSaid = true
+    B:Say(L["The game's own quest areas on the minimap come back with the next /reload."])
+  end
+  ns.QuestAreas.DrawMini()
+end
+
 -- The game's minimap goes into our view; its cluster waits on a hidden frame; the indicators go
 -- into the tools row; the floating art is hidden.
 local function take()
@@ -363,6 +429,7 @@ local function take()
   end
   Mini.PlaceMinimap()
   hookMinimap()
+  Mini.stats.blobRings = blobRings(0)
   for _, path in ipairs(Mini.INDICATORS) do
     local f = resolve(path)
     if f and f ~= Minimap then
@@ -407,6 +474,8 @@ local function giveBack()
   if Minimap.SetMaskTexture then
     Minimap:SetMaskTexture(Mini.MASKS.ROUND)
   end
+  blobRings(1)
+  Mini.stats.blobRings = 0
   restore(taken.minimap)
   if taken.minimapLevel then
     Minimap:SetFrameLevel(taken.minimapLevel)
@@ -819,6 +888,7 @@ function Mini.Render()
       ns.Minimap.SetHost(nil)
     end
     ns.Tracked.Sync() -- stops: the game's minimap shows its own dots
+    Mini.SyncAreas() -- ours go: the game's minimap draws its own
     return
   end
   -- over the dots layer the game's minimap has the mouse; the wheel stays ours through the catcher
@@ -837,6 +907,7 @@ function Mini.Render()
     ns.Overview.Load()
   end
   drawStyle(style)
+  Mini.SyncAreas() -- the game's quest areas as our frames, over the tiles (QuestAreas.lua)
   placeArrow()
   if ns.Minimap.Host() ~= host then
     ns.Minimap.SetHost(host)
@@ -856,6 +927,7 @@ local function follow()
   for _, l in pairs(Mini.layers) do
     Tiles.Reposition(l, cam)
   end
+  ns.QuestAreas.RepositionMini(cam)
   placeArrow()
   ns.Minimap.Reposition()
 end
@@ -1105,6 +1177,8 @@ local function onMouseUp(_, button)
   drag = nil
   if button == "RightButton" and not dragged then
     Mini.PointMenu()
+  elseif button == "LeftButton" and not dragged then
+    ns.QuestAreas.ClickMini(Mini.CursorInView()) -- a quest area opens its quest, as on the map
   end
 end
 
@@ -1567,6 +1641,7 @@ local function build()
   for _, l in pairs(Mini.layers) do
     l.parent = clip
   end
+  ns.QuestAreas.BuildMini(clip) -- the quest areas' frames: over the tiles, under the dots and pins
   host.frame = clip -- the overlay's pins over our renderer
   -- the arrow on a frame of its own above the overlay's pins (in Goldshire
   -- the innkeeper's and the quest givers' pins covered it, the player was nowhere to see)
@@ -1722,6 +1797,10 @@ local function build()
         Mini.SyncDots() -- also with the frame hidden, which draws nothing
         Mini.Render()
       end
+      if areasWait then
+        areasWait = nil
+        Mini.SyncAreas()
+      end
     elseif event == "MINIMAP_UPDATE_ZOOM" or event == "PLAYER_STARTED_TURNING" then
       if dots then
         Mini.Render()
@@ -1766,6 +1845,7 @@ function Mini.Apply()
       clearLayers()
       giveBack()
       frame:Hide()
+      Mini.SyncAreas() -- our areas go with the frame; the line about the game's own
     end)
   end
 end
@@ -1827,6 +1907,7 @@ table.insert(Map.onDisable, function()
       clearLayers()
       giveBack()
       frame:Hide()
+      ns.QuestAreas.ClearMini()
     end)
   end
 end)

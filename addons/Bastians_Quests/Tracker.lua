@@ -72,9 +72,7 @@ local function applyLock()
     win.grip:Show()
   end
   if lock then
-    lock.spec.label = locked and L["Locked"] or L["Lock"]
-    lock:SetOn(locked) -- the look draws the state (ADR 0046)
-    win.headBar:Layout() -- the word's width changed
+    lock:SetOn(locked) -- the pictogram lit while locked, dim while free (ADR 0046)
   end
 end
 
@@ -138,15 +136,31 @@ local function build()
     return L["Close My quests"],
       L["The game's own tracker comes back. The Quests minimap button or /bq tracker opens My quests again."]
   end
-  -- the lock: a tool of the low head, before the window's own pictograms (the suite's board).
-  -- Never `win.lock`: that name is the window's own lock pictogram (Window:HeadEnd counts it)
+  -- no row for the name ("remove the 'My quests' row, it's self
+  -- explanatory"): off the game's title strip, the head without mark and name, as Chat's board
+  win:SetStripless(true)
+  -- the lock: a tool of the low head, before the window's own pictograms; a pictogram, as the
+  -- lock of Chat's windows ("change the 'locked' button to a symbol as
+  -- we do in chat"), lit while locked. Never `win.lock`: that name is the window's own lock
+  -- pictogram (Window:HeadEnd counts it), which keeps its state in the window's db; this one is
+  -- the setting `trackerLocked`
   lock = win:Bar({
-    tools = { { id = "lock", label = L["Lock"], onClick = Tracker.ToggleLock } },
+    tools = {
+      {
+        id = "lock",
+        icon = "lock",
+        label = L["Lock"],
+        only = true,
+        toggle = true,
+        onClick = Tracker.ToggleLock,
+      },
+    },
   }).tools.lock
   lock.tip = function()
     local text = "Locked: the frame cannot be moved or resized. Click to switch;"
       .. ' the same as "Lock the frame in place" in the settings.'
-    return L["Lock the frame in place"], L[text]
+    local title = db().trackerLocked == true and L["Locked"] or L["Lock the frame in place"]
+    return title, L[text]
   end
   local content = win.content
   -- the view's controls in a band under the head: the zone, then Hide done, Tracked and the

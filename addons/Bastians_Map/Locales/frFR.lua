@@ -285,4 +285,11 @@ ns.L:Register("frFR", {
   ["Zeppelin to %s"] = "Zeppelin pour %s",
   ["Tram to %s"] = "Tram pour %s",
   ["Portal to %s"] = "Portail vers %s",
+  -- QuestAreas.lua, Finds.lua
+  ["Quest info"] = "Infos de quête",
+  ["Gathered here by you: %d"] = "Récolté ici par vous : %d",
+  ["Last gathered %s"] = "Dernière récolte %s",
+  ["How strong the blue quest areas are (100 is the game's own blue)"] = "Intensité des zones de quête bleues (100 : le bleu du jeu)",
+  ["Quest info: the blue quest areas show on Bastian's minimap styles with the square shape only."] = "Infos de quête : les zones de quête bleues ne s'affichent sur les styles de minicarte de Bastian qu'avec la forme carrée.",
+  ["The game's own quest areas on the minimap come back with the next /reload."] = "Les zones de quête du jeu sur la minicarte reviennent au prochain /reload.",
 })

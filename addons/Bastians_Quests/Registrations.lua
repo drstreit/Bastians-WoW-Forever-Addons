@@ -340,7 +340,12 @@ function Reg.FocusQuest()
   return best
 end
 
--- Hand-ins: every done quest's, large; an open quest's only while it has the map.
+-- Hand-ins: every done quest's, large; an open quest's only while it has the map. A done one is
+-- never merged into a cluster and stands above the other pins, from the widest view on (owner,
+-- Forever 01.12.2026: "make sure the questionmark to turn in quests is always visible on all
+-- resolutions": below level 5 the "?" went into a "2" disc with the quest giver beside it). An
+-- open quest's grey one merges as every pin does: standing alone it lay under the disc of the
+-- pins around it (Forever 01.12.2026, a "7" over it at Sentinel Hill).
 local function turnInPins(view)
   local pins, seen = {}, {}
   local focus = Reg.FocusQuest()
@@ -353,7 +358,7 @@ local function turnInPins(view)
         pin.quests[#pin.quests + 1] = qid
         if e.isComplete and not pin.complete then
           pin.complete, pin.color, pin.priority, pin.size = true, nil, 70, HAND_IN_SIZE
-          pin.icon = handInIcon(true)
+          pin.icon, pin.top, pin.cluster = handInIcon(true), true, false
         end
       else
         local wx, wy = inView(ref, view)
@@ -367,7 +372,8 @@ local function turnInPins(view)
             size = e.isComplete and HAND_IN_SIZE or nil,
             label = B:Entity(ref):Name(),
             priority = e.isComplete and 70 or 55,
-            cluster = true,
+            cluster = not e.isComplete,
+            top = e.isComplete or nil,
             complete = e.isComplete or false,
             -- the quests handed in here: one opens that quest, several the NPC's page with its
             -- "Ends quests"
@@ -494,7 +500,7 @@ local function registerLayers(mod)
     icon = "done", -- the layer bar shows its icon (R27.8)
     label = L["Quest hand-ins"],
     defaultOn = true,
-    minLevel = 1,
+    minLevel = 0, -- at every zoom (01.12.2026)
     query = turnInPins,
   })
   -- A quest's own pin, where a host draws the quest itself (the Map's shown thing): the hand-in's

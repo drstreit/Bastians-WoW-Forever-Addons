@@ -286,4 +286,11 @@ ns.L:Register("deDE", {
   ["Zeppelin to %s"] = "Zeppelin nach %s",
   ["Tram to %s"] = "Bahn nach %s",
   ["Portal to %s"] = "Portal nach %s",
+  -- QuestAreas.lua, Finds.lua
+  ["Quest info"] = "Quest-Infos",
+  ["Gathered here by you: %d"] = "Hier von dir gesammelt: %d",
+  ["Last gathered %s"] = "Zuletzt gesammelt %s",
+  ["How strong the blue quest areas are (100 is the game's own blue)"] = "Wie kräftig die blauen Questgebiete sind (100 ist das Blau des Spiels)",
+  ["Quest info: the blue quest areas show on Bastian's minimap styles with the square shape only."] = "Quest-Infos: Die blauen Questgebiete zeigen sich auf Bastians Minikartenstilen nur mit der eckigen Form.",
+  ["The game's own quest areas on the minimap come back with the next /reload."] = "Die spieleigenen Questgebiete auf der Minikarte kommen mit dem nächsten /reload zurück.",
 })

@@ -179,6 +179,7 @@ C_Timer = {
 }
 
 -- Advance the clock; runs due timers in time order, then OnUpdate of shown frames once per 1/60 s.
+Mock.tick = 0 -- counts the frames the mock has run (RunFrames) and the timers it has fired (Advance)
 function Mock.Advance(seconds)
   local target = Mock.clock + seconds
   while true do
@@ -198,6 +199,7 @@ function Mock.Advance(seconds)
     else
       nextT.at = nextT.at + nextT.delay
     end
+    Mock.tick = Mock.tick + 1 -- a timer's callback runs in a frame of its own
     local ok, err = pcall(nextT.fn, nextT)
     if not ok then
       errorHandler(err)
@@ -210,6 +212,7 @@ function Mock.RunFrames(n, dt)
   dt = dt or 1 / 60
   for _ = 1, n or 1 do
     Mock.clock = Mock.clock + dt
+    Mock.tick = Mock.tick + 1
     for _, f in ipairs(Mock.frames) do
       local onUpdate = f.scripts.OnUpdate
       if onUpdate and f:IsVisible() then
@@ -1120,13 +1123,110 @@ local TEMPLATE_PARTS = {
     f.Bg:SetTexture("Interface\\FrameGeneral\\UI-Background-Marble")
   end,
 }
+-- The game's quest areas (FrameAPIBlob and FrameAPIQuestPOI of Forever's API documentation; the frame
+-- type QuestPOIFrame, which the probe created on Forever 26.11.2026, build 71139). Test data:
+-- Mock.questBlobs[questID] = { map = uiMapID, x, y, r, tips = { objective indexes } }: a circle in
+-- the map's fractions (x right, y down). A frame answers a point for the quests drawn on it, the
+-- lowest questID first (Mock.blobAnswersUndrawn: for every quest of its map, drawn or not).
+-- Mock.noQuestPOIFrame makes a client without the frame type. Mock.blobCalls counts DrawBlob.
+-- The client fixes an area's shape when it is drawn and does not follow the frame afterwards
+-- (measured, Forever 01.12.2026, build 71139: areas drawn before the frame had its size stayed
+-- at one size through every zoom): `blobW`, `blobH` are the size the painted areas have. A size
+-- set in the very frame of the drawing is not seen yet (assumed, from the game's own "need to
+-- wait until end of the frame"): the areas then keep the size the frame had before.
+Mock.questBlobs = {}
+Mock.blobCalls = 0
+local function questPOIFrame(f)
+  f.drawnBlobs = {}
+  f.blobLook = {}
+  local setSize = f.SetSize
+  function f.SetSize(self, w, h)
+    if self.blobSizedAt ~= Mock.tick then
+      self.blobLaidW, self.blobLaidH = self:GetWidth(), self:GetHeight()
+      self.blobSizedAt = Mock.tick
+    end
+    return setSize(self, w, h)
+  end
+  function f.SetMapID(self, uiMapID)
+    self.blobMap = uiMapID
+  end
+  function f.GetMapID(self)
+    return self.blobMap or 0
+  end
+  function f.DrawNone(self)
+    self.drawnBlobs = {}
+  end
+  function f.DrawBlob(self, questID, draw)
+    Mock.blobCalls = Mock.blobCalls + 1
+    self.drawnBlobs[questID] = draw and true or nil
+    if self.blobSizedAt == Mock.tick then
+      self.blobW, self.blobH = self.blobLaidW, self.blobLaidH
+    else
+      self.blobW, self.blobH = self:GetWidth(), self:GetHeight()
+    end
+  end
+  function f.DrawAll(self)
+    for id, b in pairs(Mock.questBlobs) do
+      if b.map == self.blobMap then
+        self.drawnBlobs[id] = true
+      end
+    end
+  end
+  for _, knob in ipairs({
+    "SetFillTexture",
+    "SetBorderTexture",
+    "SetFillAlpha",
+    "SetBorderAlpha",
+    "SetBorderScalar",
+    "EnableMerging",
+    "EnableSmoothing",
+    "SetMergeThreshold",
+    "SetNumSplinePoints",
+  }) do
+    f[knob] = function(self, value)
+      self.blobLook[knob] = value
+    end
+  end
+  function f.UpdateMouseOverTooltip(self, x, y)
+    self.blobTips = {}
+    local ids = {}
+    for id, b in pairs(Mock.questBlobs) do
+      if b.map == self.blobMap and (self.drawnBlobs[id] or Mock.blobAnswersUndrawn) then
+        local dx, dy = x - b.x, y - b.y
+        if dx * dx + dy * dy <= b.r * b.r then
+          ids[#ids + 1] = id
+        end
+      end
+    end
+    table.sort(ids)
+    local id = ids[1]
+    if not id then
+      return nil, nil
+    end
+    self.blobTips = Mock.questBlobs[id].tips or {}
+    return id, #self.blobTips
+  end
+  function f.GetNumTooltips(self)
+    return #(self.blobTips or {})
+  end
+  function f.GetTooltipIndex(self, i)
+    return (self.blobTips or {})[i]
+  end
+end
+
 function CreateFrame(objectType, name, parent, template)
   if template and TEMPLATE_PARTS[template] and not Mock.templates[template] then
     error("CreateFrame: Couldn't find inherited node: " .. template, 2)
   end
+  if objectType == "QuestPOIFrame" and Mock.noQuestPOIFrame then
+    error("CreateFrame: Unknown frame type 'QuestPOIFrame'", 2)
+  end
   local f = newRegion(objectType or "Frame", name, parent, template)
   if template and TEMPLATE_PARTS[template] then
     TEMPLATE_PARTS[template](f)
+  end
+  if objectType == "QuestPOIFrame" then
+    questPOIFrame(f)
   end
   return f
 end
@@ -1153,6 +1253,25 @@ end
 -- the minimap's shape (Bastian's minimap squares it, Mini.lua)
 function Minimap:SetMaskTexture(path)
   self.maskPath = path
+end
+-- The minimap's blob rings (quest areas, bonus objectives, dig sites; FrameAPIMinimap): what an
+-- addon set last, by kind ("QuestScalar", "TaskAlpha", ...), nil while untouched. No getters.
+Minimap.blobRings = {}
+for _, kind in ipairs({ "Quest", "Task", "Arch" }) do
+  for _, knob in ipairs({ "Scalar", "Alpha" }) do
+    Minimap["Set" .. kind .. "BlobRing" .. knob] = function(self, value)
+      self.blobRings[kind .. knob] = value
+    end
+  end
+end
+-- The minimap's own quest areas (FrameAPIMinimap, in Forever's documentation): the alphas an addon
+-- set last ("Inside", "Outside"), nil while untouched. No getters, and no known value of the
+-- client's own.
+Minimap.blobAreas = {}
+for _, part in ipairs({ "Inside", "Outside" }) do
+  Minimap["SetQuestBlob" .. part .. "Alpha"] = function(self, value)
+    self.blobAreas[part] = value
+  end
 end
 -- The minimap's dots (Find Herbs, Find Minerals): the client tells no addon where they are; it only
 -- answers what the minimap's tooltip would say at a point (Minimap:UpdateMouseoverAtPoint in screen
@@ -2635,7 +2754,9 @@ InterfaceOptions_AddCategory = nil -- does not exist in the forever/live source 
 -- ---------------------------------------------------------------------------------------------
 
 Enum = Enum or {}
-Enum.TooltipDataType = Enum.TooltipDataType or { Item = 0, Spell = 1, Unit = 2, Object = 11, Macro = 24 }
+-- MinimapMouseover = 21: the minimap's tooltip (Forever's API documentation, Enum.TooltipDataType)
+Enum.TooltipDataType = Enum.TooltipDataType
+  or { Item = 0, Spell = 1, Unit = 2, Object = 11, MinimapMouseover = 21, Macro = 24 }
 -- The game's text to speech (C_VoiceChat.SpeakText, both API docs; the Orbiter's fallback): what was
 -- spoken lands in Mock.tts, a stop counts in Mock.ttsStopped; Mock.ttsVoices = {} means no voice.
 Enum.TtsVoiceType = Enum.TtsVoiceType or { Standard = 0, Alternate = 1 }
@@ -2713,10 +2834,11 @@ function GameTooltip:SetPadding() end
 function GameTooltip:GetTooltipData()
   return self.data
 end
--- Simulate a hover: fires the processor post-calls with { type = kind, id = id, guid = guid }.
-function Mock.Tooltip(kind, id, guid)
+-- Simulate a hover: fires the processor post-calls with { type = kind, id = id, guid = guid,
+-- lines }; `lines` (optional) as the client's tooltip data has them: { { leftText = ... } }.
+function Mock.Tooltip(kind, id, guid, lines)
   GameTooltip.lines = {}
-  GameTooltip.data = { type = kind, id = id, guid = guid }
+  GameTooltip.data = { type = kind, id = id, guid = guid, lines = lines }
   if kind == Enum.TooltipDataType.Item then
     GameTooltip.itemID = id
     GameTooltip.itemLink = "item:" .. id
@@ -3507,6 +3629,30 @@ end
 C_QuestLog.GetQuestIDForLogIndex = function(i)
   local e = Mock.questLog[i]
   return e and e.questID or 0
+end
+-- A log quest's objectives as the game's world map reads them for a quest area (the legacy globals
+-- of Forever's QuestBlobPinMixin, Blizzard_SharedMapDataProviders 1.60.1): text, type, finished by
+-- the log index; the area's objective index (GetTooltipIndex) is the objective's own in the mock.
+local function leaderBoard(i, logIndex)
+  local e = Mock.questLog[logIndex]
+  local o = e and e.objectives and e.objectives[i]
+  if not o then
+    return nil
+  end
+  return o.text, o.type, o.finished or false
+end
+function GetNumQuestLeaderBoards(logIndex)
+  local e = Mock.questLog[logIndex]
+  return e and e.objectives and #e.objectives or 0
+end
+GetQuestLogLeaderBoard = leaderBoard
+GetQuestPOILeaderBoard = leaderBoard
+-- Whether the player stands in a quest's area (C_Minimap, Forever's API documentation): a test sets
+-- Mock.insideQuestBlob[questID] = true.
+Mock.insideQuestBlob = {}
+C_Minimap = C_Minimap or {}
+C_Minimap.IsInsideQuestBlob = function(questID)
+  return Mock.insideQuestBlob[questID] == true
 end
 
 -- ---------------------------------------------------------------------------------------------

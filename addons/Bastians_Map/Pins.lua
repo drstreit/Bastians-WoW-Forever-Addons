@@ -18,6 +18,9 @@ Pins.CLUSTER_ALPHA = 0.55 -- the cluster's disc: the map shows through
 Pins.LABEL_LEVEL = 4 -- labels from this level on
 Pins.LABEL_PRIORITY = 55 -- pins with a lower priority get no label
 Pins.MAX_PINS = 400 -- live pin frames
+-- Frame levels above the clip: the game's quest areas at + 1 (QuestAreas.lua), the pins, the pins
+-- that ask to stand on top (`pin.top`, a done quest's hand-in), the player's arrow
+Pins.LEVEL, Pins.TOP_LEVEL, Pins.ARROW_LEVEL = 2, 3, 4
 Pins.AREA_ALPHA = 0.18
 -- A soft disc for areas with a radius: Blizzard's round portrait mask (white, soft edge; both
 -- clients ship it). When the client refuses the path the plain white square of before stays.
@@ -366,6 +369,7 @@ local function pinFrame(i)
   local f = pinPool[i]
   if not f then
     f = CreateFrame("Button", nil, parent)
+    f:SetFrameLevel((parent:GetFrameLevel() or 1) + Pins.LEVEL) -- above the game's quest areas (+ 1)
     f:SetSize(16, 16)
     f.ring = f:CreateTexture(nil, "BACKGROUND") -- the focus ring (ADR 0013 D)
     f.ring:SetTexture(S.WHITE)
@@ -723,6 +727,12 @@ function Pins.Render(cam)
       end
     end
     f.wx, f.wy = cam:ToWorld(d.sx, d.sy) -- a cluster's centre has no pin to ask later
+    -- a pin that asks for it stands above the other pins and the cluster discs (a done hand-in)
+    local onTop = pin.top and d.count == 1
+    local frameLevel = (parent:GetFrameLevel() or 1) + (onTop and Pins.TOP_LEVEL or Pins.LEVEL)
+    if f:GetFrameLevel() ~= frameLevel then
+      f:SetFrameLevel(frameLevel)
+    end
     f:SetSize(size, size)
     f:ClearAllPoints()
     f:SetPoint("CENTER", parent, "TOPLEFT", d.sx, -d.sy)
@@ -857,7 +867,12 @@ function Pins.UpdateArrow(cam)
     return
   end
   if not arrow then
-    arrow = parent:CreateTexture(nil, "OVERLAY")
+    -- on a frame of its own above the pins, the top pins and the game's quest areas (29.11.2026;
+    -- it was the clip's texture, under every frame on the clip)
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetAllPoints(parent)
+    holder:SetFrameLevel((parent:GetFrameLevel() or 1) + Pins.ARROW_LEVEL)
+    arrow = holder:CreateTexture(nil, "OVERLAY")
     arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
     arrow:SetSize(28, 28)
   end

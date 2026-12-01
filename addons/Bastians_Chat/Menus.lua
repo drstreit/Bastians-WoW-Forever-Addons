@@ -72,6 +72,127 @@ function Menus.LineText(item)
   return (stamp or "") .. (Model.Strip(rec.text or rec.body) or "")
 end
 
+local function add(items, label, fn)
+  items[#items + 1] = { label = label, onClick = fn }
+  return items[#items]
+end
+
+-- A line with its sender and time, as it is pasted elsewhere (chat.md "Windows of their own,
+-- keys, copying"): "[2026-11-27 21:08] Thalric (Whisper): the words"; a line of the game itself
+-- (loot, a system line) without a speaker: "[...] (Loot) You receive loot: ...". nil for a secret
+-- line.
+function Menus.Stamped(rec)
+  if type(rec) ~= "table" or rec.secret then
+    return nil
+  end
+  local text = Model.Strip(rec.body or rec.text or "")
+  if type(text) ~= "string" or text == "" then
+    return nil
+  end
+  local place = ns.Levels.Place(rec)
+  local where = ns.Board.Tag(rec, place)
+  local who = rec.who and rec.who.name and rec.who.name ~= "" and short(rec.who.name) or nil
+  if rec.own then
+    who = short(Compat.PlayerName()) or who
+  end
+  local stamp = "[" .. date("%Y-%m-%d %H:%M", rec.t or time()) .. "] "
+  if not who or ns.Rows.Sentence(rec) then
+    return stamp .. "(" .. where .. ") " .. Model.Strip(rec.text or text)
+  end
+  return stamp .. who .. " (" .. where .. "): " .. text
+end
+
+-- Ctrl+click on a line: the copy box with the line in it, selected;
+-- Ctrl+C copies. -> the text, or nil for a line that has none.
+function Menus.CopyLine(item)
+  local text = Menus.LineText(item)
+  if not text or text == "" then
+    return nil
+  end
+  ns.Board.Count("ctrlLine")
+  ns.View.Copy(text)
+  return text
+end
+
+-- Is a line private (a whisper, the group's, the guild's): what must not go into a public
+-- channel unasked? -> "whisper", "group", "guild", or nil.
+function Menus.Private(rec)
+  local kind = ns.Levels.Place(rec).kind
+  if kind == "whisper" or kind == "gm" then
+    return "whisper"
+  elseif kind == "group" or kind == "requests" then
+    return "group"
+  elseif kind == "guild" then
+    return "guild"
+  end
+  return nil
+end
+
+-- Is a target public: say, yell, a channel?
+function Menus.Public(slash)
+  local cmd = type(slash) == "string" and slash:match("^/(%S+)") or nil
+  return cmd == "s" or cmd == "y" or tonumber(cmd) ~= nil
+end
+
+-- The words a forwarded line carries: "Thalric: the words" (a line of the game: as it stands).
+function Menus.ForwardText(rec)
+  if type(rec) ~= "table" or rec.secret then
+    return nil
+  end
+  local text = Model.Strip(rec.body or rec.text or "")
+  if type(text) ~= "string" or text == "" then
+    return nil
+  end
+  local who = rec.who and rec.who.name and rec.who.name ~= "" and short(rec.who.name) or nil
+  if rec.own or not who or ns.Rows.Sentence(rec) then
+    return rec.own and text or Model.Strip(rec.text or text)
+  end
+  return who .. ": " .. text
+end
+
+local ASKS = {
+  whisper = "This is from a whisper. Post it in %s?",
+  group = "This is from your group. Post it in %s?",
+  guild = "This is from your guild. Post it in %s?",
+}
+
+-- A line into the input line on another target (nothing is sent: the player presses Enter). A
+-- private line into a public channel asks first (chat.md "The input line"). `target` = { slash,
+-- label }. -> "asked", "put", or nil.
+function Menus.ForwardTo(rec, target, anchor, sure)
+  local text = Menus.ForwardText(rec)
+  if not text or type(target) ~= "table" or not target.slash then
+    return nil
+  end
+  local private = Menus.Private(rec)
+  if private and Menus.Public(target.slash) and not sure then
+    local items = {}
+    add(items, L["Post it in %s"]:format(target.label), function()
+      Menus.ForwardTo(rec, target, anchor, true)
+    end)
+    add(items, L["Leave it"], function() end)
+    B.UI.Menu(anchor, L[ASKS[private]]:format(target.label), items, mod())
+    ns.Board.Count("forwardAsked")
+    return "asked", items
+  end
+  ns.Board.Count("forwardPut")
+  Compat.OpenChat(target.slash .. text)
+  return "put"
+end
+
+-- "Forward to...": the targets the input line offers (who waits, the group, the guild, the
+-- channels, Say, Yell).
+function Menus.Forward(rec, anchor)
+  local items = {}
+  for _, target in ipairs(ns.Board.Targets()) do
+    add(items, target.label, function()
+      Menus.ForwardTo(rec, target, anchor)
+    end)
+  end
+  B.UI.Menu(anchor, L["Forward to..."], items, mod())
+  return items
+end
+
 -- Every line shown in the window's stream, as plain text.
 function Menus.ShownText()
   local box = ns.Front.Frame()
@@ -137,11 +258,6 @@ end
 -- The menus
 -- ---------------------------------------------------------------------------------------------
 
-local function add(items, label, fn)
-  items[#items + 1] = { label = label, onClick = fn }
-  return items[#items]
-end
-
 -- The channel a line answers in: "/g ", "/2 " with its name ("Trade"), nil for none.
 local function answerIn(rec)
   if rec.chatType == "CHANNEL" and rec.channelNumber then
@@ -172,6 +288,13 @@ function Menus.Line(item, anchor)
   if text then
     add(items, L["Copy line"], function()
       ns.View.Copy(text)
+    end)
+  end
+  local board = ns.View.LayoutKind() == "board"
+  local stamped = board and rec and Menus.Stamped(rec)
+  if stamped then
+    add(items, L["Copy with sender and time"], function()
+      ns.View.Copy(stamped)
     end)
   end
   add(items, L["Copy all lines shown"], function()
@@ -242,8 +365,55 @@ function Menus.Line(item, anchor)
         Menus.NotJunk(rec)
       end)
     end
+    if board and Menus.ForwardText(rec) then
+      add(items, L["Forward to..."], function()
+        Menus.Forward(rec, anchor)
+      end)
+    end
+    -- a word of the line into a word rule (chat.md "Word rules": Watch "word"; the game tells a
+    -- click's link, never its word, so the line's words are offered)
+    if board and #ns.WordRules.WordsOf(rec.body or rec.text) > 0 then
+      add(items, L["Watch a word..."], function()
+        Menus.Words(rec, anchor)
+      end)
+    end
   end
   B.UI.Menu(anchor, title, items, mod())
+  return items
+end
+
+-- The words of a line, each to watch: a click offers the rules to put it into, and a new one.
+function Menus.Words(rec, anchor)
+  local items = {}
+  for _, word in ipairs(ns.WordRules.WordsOf(rec.body or rec.text)) do
+    add(items, L['Watch "%s"']:format(word), function()
+      Menus.Watch(word, anchor)
+    end)
+  end
+  B.UI.Menu(anchor, L["Watch a word..."], items, mod())
+  return items
+end
+
+-- A word into a rule: a new rule first, then each of the player's rules.
+function Menus.Watch(word, anchor)
+  local items = {}
+  add(items, L["A new rule"], function()
+    local rule = ns.RuleBook.New({ name = word, words = { word } })
+    if rule then
+      B:Say(L['Watching "%s": the rule has a tile on the board.'], word)
+    else
+      B:Say(L["No more than %d word rules."], ns.WordRules.MAX)
+    end
+  end)
+  for _, rule in ipairs(ns.RuleBook.List()) do
+    local id, name = rule.id, rule.name
+    add(items, L["Into %s"]:format(name or ""), function()
+      if ns.RuleBook.AddWord(id, word) then
+        B:Say(L['"%s" is a word of the rule %s now.'], word, name or "")
+      end
+    end)
+  end
+  B.UI.Menu(anchor, L['Watch "%s"']:format(word), items, mod())
   return items
 end
 

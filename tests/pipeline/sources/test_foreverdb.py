@@ -212,6 +212,90 @@ def test_quests_in_the_eleven_column_layout_of_foreverdb_0_57_24():
     assert rows[2].side == "H"
 
 
+FIFTEEN_COLUMNS = (
+    ELEVEN_COLUMNS[:-2]
+    + "|lowest level players were offered it at (0: too few saw it)"
+    + "|classes mask from the quest-log header players saw it under"
+    + "|earlier quests players completed first (players-inferred, tools/quest_prereqs.py)"
+    + '|1 = players were sent to its giver and it offered nothing (players-inferred)"\n'
+)
+
+
+def test_a_header_that_runs_ahead_of_its_rows_of_foreverdb_0_77_3():
+    """29.11.2026: ForeverDB 0.77.3 names 15 columns and writes 13; the reader held the source."""
+    rows = fdb.parse_quests(
+        quests_file(
+            FIFTEEN_COLUMNS,
+            "Sharptalon's Claw|30|0|Bring the claw.|i16305|n12696|46|0|0|23||23|",
+            "T|3|1|do a|b|n5|n6|2|1|0|7|h|5|",
+        )
+    )
+    assert rows[0] == fdb.QuestRow(
+        1, "Sharptalon's Claw", 30, 0, "Bring the claw.", ("item:16305",), ("npc:12696",), 46,
+        False, None, 23, None,
+    )  # fmt: skip
+    assert rows[1].objective_text == "do a|b"  # wider than the narrowest: a "|" in the text
+    assert rows[1].starts == ("npc:5",) and rows[1].ends == ("npc:6",)
+    assert rows[1].lowest_level_seen == 7 and rows[1].side == "H"
+
+
+def test_a_row_without_every_column_read_still_stops_the_read():
+    with pytest.raises(ValueError, match="expected 11 fields, got 10"):
+        fdb.parse_quests(quests_file(FIFTEEN_COLUMNS, "T|3|1|do a|n5|n6|2|1|0|7"))
+
+
+def test_rows_of_two_widths_under_one_header_of_foreverdb_0_78_0():
+    """01.12.2026: ForeverDB 0.78.0 writes 13 fields, and 15 where the last column is set; the
+    reader took the narrowest row's width, read a count as a giver and held the source."""
+    rows = fdb.parse_quests(
+        quests_file(
+            FIFTEEN_COLUMNS,
+            "Sharptalon's Claw|30|0|Bring the claw.|i16305|n12696|48|0|0|23||23|",
+            "|0|0|||n256390|4|1|0|0|a|0|||1",
+            "A Sealed Crate|0|0|||n256390|31|1|0|15|a|15|||1",
+            "T|3|1|do a|b|n5|n6|2|1|0|7|h|5|",  # 14 fields: 13 columns and a "|" in the text
+            "V|30|0|do|b|n1|n2|46|0|0|23||23||3,5|1",  # 16 fields: 15 columns and a "|"
+            "W|30|0|x|n1|n2|46|0|0|23||23||3,5|",  # the fourteenth column set, the last one not
+        )
+    )
+    assert rows[0].starts == ("item:16305",) and rows[0].seen_by_players == 48
+    assert rows[1] == fdb.QuestRow(
+        2, None, 0, 0, None, (), ("npc:256390",), 4, True, None, None, "A"
+    )  # the 4 is the players' count, not a giver
+    assert rows[2].title == "A Sealed Crate" and rows[2].objective_text is None
+    assert rows[2].ends == ("npc:256390",) and rows[2].seen_by_players == 31
+    assert rows[2].lowest_level_seen == 15 and rows[2].side == "A"
+    assert rows[3].objective_text == "do a|b" and rows[3].starts == ("npc:5",)
+    assert rows[3].lowest_level_seen == 7 and rows[3].side == "H"
+    assert rows[4].objective_text == "do|b" and rows[4].starts == ("npc:1",)
+    assert rows[4].ends == ("npc:2",) and rows[4].seen_by_players == 46
+    assert rows[5].objective_text == "x" and rows[5].ends == ("npc:2",)
+    assert rows[5].lowest_level_seen == 23 and rows[5].side is None
+
+
+def test_a_row_that_fits_no_width_stops_the_read_and_names_what_is_wrong():
+    """A giver this reader does not know must not pass as a quest read at another width."""
+    with pytest.raises(ValueError, match="quest 1: unknown entity ref 'x7'"):
+        fdb.parse_quests(quests_file(FIFTEEN_COLUMNS, "U|30|0|x|n1|x7|46|0|0|23||23||3|1"))
+    with pytest.raises(ValueError, match="quest 1: unknown entity ref 'x7'"):
+        fdb.parse_quests(quests_file(FIFTEEN_COLUMNS, "U|30|0|x|x7|n2|46|0|0|23||23|"))
+    with pytest.raises(ValueError, match="quest 1: 'saw' is 'many'"):
+        fdb.parse_quests(quests_file(FIFTEEN_COLUMNS, "U|30|0|x|n1|n2|many|0|0|23||23||3|1"))
+
+
+def test_a_row_reads_at_its_own_field_count_before_a_pipe_in_its_text_is_assumed():
+    rows = fdb.parse_quests(quests_file(FIFTEEN_COLUMNS, "U|30|0|x|n1||||||||"))
+    assert rows[0].objective_text == "x" and rows[0].starts == ("npc:1",)
+    assert rows[0].seen_by_players is None and rows[0].new_in_forever is False
+
+
+def test_a_row_with_a_pipe_in_its_text_that_fits_two_widths_stops_the_read():
+    """Nothing in the row says which it is: no quest is better than a guessed one."""
+    row = "U|30|0|a|b" + "|" * 11  # 16 fields, every one behind the text empty
+    with pytest.raises(ValueError, match=r"quest 1: its 16 fields read as \[11, 12, 13, 14, 15\]"):
+        fdb.parse_quests(quests_file(FIFTEEN_COLUMNS, row))
+
+
 def test_a_column_added_behind_the_known_ones_is_left_unread():
     """ForeverDB adds columns at the end; a new one no longer holds the source."""
     header = ELEVEN_COLUMNS[:-2] + '|something new"\n'

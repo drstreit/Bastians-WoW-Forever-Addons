@@ -275,6 +275,28 @@ function Chat.MentionWords()
   return ns.Levels.PlayerNames(Compat.PlayerName(), Chat.AltNames(), words)
 end
 
+-- The same names as written, each once in any case: the words of the built-in word rule (CR3;
+-- the rules fold case by their own table, never string.lower on UTF-8).
+function Chat.NameWords()
+  local words = {}
+  local levels = type(mod.db.profile.chat) == "table" and mod.db.profile.chat.levels or nil
+  for _, word in ipairs(type(levels) == "table" and type(levels.names) == "table" and levels.names or {}) do
+    words[#words + 1] = word
+  end
+  for word in string.gmatch(mod.db.profile.mentions or "", "[^,]+") do
+    words[#words + 1] = strtrim(word)
+  end
+  return ns.Levels.PlayerNames(Compat.PlayerName(), Chat.AltNames(), words, ns.WordRules.Fold)
+end
+
+-- The player added a name or took one out (the Rules window): read at once.
+function Chat.NamesChanged()
+  if facts then
+    facts.mentionsAt = nil
+  end
+  ns.RuleBook.NamesChanged()
+end
+
 -- What the pure modules need to sort a line, built once (the mentions renewed once a minute).
 function Chat.Facts()
   local now = GetTime()
@@ -363,8 +385,10 @@ function Chat.SoundKind(ask)
   return nil
 end
 
+-- The board rings through its alarms (Alarm.lua, CR4): these sounds are the older layouts'.
 local function soundsOn()
-  return active and ns.View.LayoutKind() ~= "tabs" and not ns.Away.On()
+  local kind = ns.View.LayoutKind()
+  return active and kind ~= "tabs" and kind ~= "board" and not ns.Away.On()
 end
 
 local function play(name)
@@ -584,7 +608,9 @@ function Chat.KeepHistory(rec)
   end
   local place = ns.Levels.Place(rec)
   ns.People.Heard(rec, place.key) -- a contact's line kept with them for ever (CR2)
-  local line = ns.History.Line(rec, place.key, ns.Levels.Names(rec))
+  -- "rule hits and lines naming the player, 21 days" (chat.md "The history")
+  local hit = ns.RuleBook.Apply(rec) ~= nil or ns.Levels.Names(rec)
+  local line = ns.History.Line(rec, place.key, hit)
   return ns.History.Add(kept, kind, line, kind == "guild" and Compat.GuildName() or nil)
 end
 
@@ -1464,6 +1490,7 @@ function Chat.Stop()
     return
   end
   active = false
+  ns.Alarm.Clear() -- no alarm stays open without the chat
   Chat.ReleaseBoxes()
   Chat.ShowGame()
   ns.View.Hide()
@@ -2060,6 +2087,24 @@ mod = B:NewModule("Chat", {
           p.layoutKind = "board"
         end
       end
+      -- once per profile: the saved searches are word rules (CR3, chat.md "Word rules")
+      local made, loose = ns.RuleBook.Migrate(p)
+      if made and made > 0 then
+        C_Timer.After(Chat.TELL_DELAY, function() -- said after the start, as the tabs' move was
+          B:Say(
+            L["Your %d saved searches are word rules now: a right click on a rule's tile edits it."],
+            made
+          )
+          if loose > 0 then
+            B:Say(
+              L["%d of them said more than a rule can: a rule hits on any of its words. Check them."],
+              loose
+            )
+          end
+        end)
+      end
+      -- once per profile: what the older layouts rang for is an alarm level (CR4)
+      ns.Alarm.Migrate(p)
       ns.Board.Attach()
     end)
     for _, key in ipairs({ "scrollback", "history", "drafts" }) do
@@ -2182,8 +2227,13 @@ mod.Ledger, mod.Answers, mod.Combat, mod.Away = ns.Ledger, ns.Answers, ns.Combat
 mod.Views, mod.Asks, mod.Find, mod.Menus, mod.Places = ns.Views, ns.Asks, ns.Find, ns.Menus, ns.Places
 mod.Decks, mod.Basics, mod.Fights, mod.Front = ns.Decks, ns.Basics, ns.Fights, ns.Front
 mod.Levels, mod.Faces, mod.Board = ns.Levels, ns.Faces, ns.Board -- the reboot (ADR 0094)
+mod.Mixes = ns.Mixes -- mixed views, mutes, moves (CR6)
 mod.Channels, mod.Share = ns.Channels, ns.Share -- every channel, the shared feed (ADR 0095)
 mod.History, mod.Finder = ns.History, ns.Finder -- the history, the finder (ADR 0094 §13, CR2)
+-- the word rules (ADR 0094 §5, CR3)
+mod.WordRules, mod.RuleBook, mod.RulesWindow = ns.WordRules, ns.RuleBook, ns.RulesWindow
+mod.Alarm, mod.RulesLevels = ns.Alarm, ns.RulesLevels
+mod.Game = ns.Game -- the Game view (CR5)
 
 B:DeclareMessage("BASTIANS_MOMENT_REOPEN") -- a card asks Courtesy for its ring again (V6, §16)
 
@@ -2226,6 +2276,10 @@ SlashCmdList.BASTIANSCHAT = function(msg)
     ns.Basics.ToggleLog() -- the game's combat log window (I1)
   elseif cmd == "channels" then
     ns.Channels.Toggle() -- every channel here and the player's own (ADR 0095)
+  elseif cmd == "rules" then
+    ns.RulesWindow.Toggle() -- the word rules (CR3)
+  elseif cmd == "alarms" or cmd == "levels" then
+    ns.RulesWindow.ShowTab("levels") -- the Inbox's levels and the alarms (CR4)
   elseif cmd == "switchboard" then
     ns.View.SetLayout("inbox") -- the Switchboard went in V31; its places are the window's
   else
